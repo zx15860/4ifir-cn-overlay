@@ -1,6 +1,5 @@
 # 4ifir-cn-overlay Makefile
 
-# 路径设置
 ifeq ($(strip $(DEVKITPRO)),)
 DEVKITPRO := /opt/devkitpro
 endif
@@ -12,7 +11,6 @@ LIBNX    := $(DEVKITPRO)/libnx
 LIBTESLA := $(DEVKITPRO)/libtesla
 PORTLIBS := $(DEVKITPRO)/portlibs/switch
 
-# 工具链
 PREFIX := aarch64-none-elf
 
 CC    := $(DEVKITARM)/bin/$(PREFIX)-gcc
@@ -23,13 +21,12 @@ STRIP := $(DEVKITARM)/bin/$(PREFIX)-strip
 export DEVKITPRO DEVKITARM LIBNX LIBTESLA PORTLIBS
 export CC CXX AR STRIP
 
-# libtesla 源码目录（header-only，仅用于头文件搜索）
 TESLA_SRC := libtesla_src
 
-# 编译选项
 INCLUDE := -I$(LIBNX)/include \
            -I$(LIBTESLA)/include \
            -I$(TESLA_SRC)/include \
+           -I$(TESLA_SRC)/libtesla/include \
            -I$(PORTLIBS)/include
 
 CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
@@ -49,12 +46,17 @@ LIBS := -lnx -lfreetype -lpng -lz -lm -lstdc++ -lpthread
 
 export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
 
-# 构建配置
 TARGET := 4ifir-cn-overlay
 BUILD  := build
 
-# libtesla 是 header-only，只编译项目自身的 cpp
-SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
+# 项目自身源码
+MY_SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
+
+# libtesla 实现源码（排除 example 和 .git）
+TESLA_SRCS := $(shell find $(TESLA_SRC) -name '*.cpp' -not -path '*/.git/*' \
+               -not -path '*/example/*' -not -path '*/examples/*' 2>/dev/null)
+
+SRCS := $(MY_SRCS) $(TESLA_SRCS)
 OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
 .PHONY: all clean info
@@ -74,9 +76,8 @@ clean:
 
 info:
 	@echo "DEVKITPRO = $(DEVKITPRO)"
-	@echo "DEVKITARM = $(DEVKITARM)"
 	@echo "CXX       = $(CXX)"
-	@echo "--- 源码 ---"
-	@echo $(SRCS)
-	@echo "--- OBJS ---"
-	@echo $(OBJS)
+	@echo "--- 项目源码 ---"
+	@echo $(MY_SRCS)
+	@echo "--- libtesla 源码 ---"
+	@echo $(TESLA_SRCS)
