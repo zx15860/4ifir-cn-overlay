@@ -17,9 +17,6 @@ jobs:
 
     - name: 修复工具链路径
       run: |
-        echo "===== 查找编译器 ====="
-        find / -name "aarch64-none-elf-g++" 2>/dev/null
-        echo "===== 建立软链接 ====="
         REAL=$(find / -name "aarch64-none-elf-g++" -type f 2>/dev/null | head -1)
         if [ -n "$REAL" ]; then
           BINDIR=$(dirname "$REAL")
@@ -27,23 +24,23 @@ jobs:
           for f in "$BINDIR"/*; do
             ln -sf "$f" /opt/devkitpro/devkitARM/bin/ 2>/dev/null || true
           done
-          echo "已链接 $BINDIR 下所有文件"
-        else
-          echo "未找到编译器"
+          echo "已链接 $BINDIR"
         fi
-        echo "===== 验证 ====="
-        /opt/devkitpro/devkitARM/bin/aarch64-none-elf-g++ --version || echo "仍然失败"
+        /opt/devkitpro/devkitARM/bin/aarch64-none-elf-g++ --version
 
     - name: 安装 libtesla
       run: |
-        git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git libtesla_src
-        echo "===== 仓库文件清单 ====="
+        git clone --recursive https://github.com/werwolv/libtesla.git libtesla_src
+        echo "===== 完整文件清单 ====="
         find libtesla_src -not -path "*/.git/*" -type f
-        echo "===== 安装头文件 ====="
-        mkdir -p /opt/devkitpro/libtesla/include/tesla
-        cp libtesla_src/include/tesla.hpp /opt/devkitpro/libtesla/include/tesla/
+        echo "===== 所有 cpp ====="
+        find libtesla_src -name "*.cpp" -not -path "*/.git/*"
+        echo "===== 所有 hpp ====="
+        find libtesla_src -name "*.hpp" -not -path "*/.git/*"
+        mkdir -p /opt/devkitpro/libtesla/include
+        cp -r libtesla_src/include/* /opt/devkitpro/libtesla/include/
         echo "===== 安装结果 ====="
-        ls -la /opt/devkitpro/libtesla/include/tesla/
+        find /opt/devkitpro/libtesla/include -type f
 
     - name: 源码清单
       run: make info
