@@ -131,10 +131,10 @@ public:
                     SaveIni();
                     this->close();
                 });
-                auto screen = std::make_shared<tsl::ui::Screen>(s.label, tsl::ui::Screen::Orientation::Portrait);
-                screen->append(slider);
-                screen->append(apply);
-                this->push(screen);
+                auto frame = std::make_shared<tsl::ui::OverlayFrame>(s.label, "");
+                frame->append(slider);
+                frame->append(apply);
+                this->push(frame);
             });
             list->append(item);
         }
