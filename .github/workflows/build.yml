@@ -31,14 +31,13 @@ jobs:
     - name: 安装 libtesla
       run: |
         git clone --recursive https://github.com/werwolv/libtesla.git libtesla_src
-        echo "===== 完整文件清单 ====="
+        echo "===== 仓库文件 ====="
         find libtesla_src -not -path "*/.git/*" -type f
-        echo "===== 所有 cpp ====="
-        find libtesla_src -name "*.cpp" -not -path "*/.git/*"
-        echo "===== 所有 hpp ====="
-        find libtesla_src -name "*.hpp" -not -path "*/.git/*"
-        mkdir -p /opt/devkitpro/libtesla/include
-        cp -r libtesla_src/include/* /opt/devkitpro/libtesla/include/
+        echo "===== 安装头文件到 tesla/ 子目录 ====="
+        mkdir -p /opt/devkitpro/libtesla/include/tesla
+        cp libtesla_src/include/tesla.hpp /opt/devkitpro/libtesla/include/tesla/
+        cp libtesla_src/include/stb_truetype.h /opt/devkitpro/libtesla/include/tesla/ 2>/dev/null || true
+        cp libtesla_src/include/stb_truetype.h /opt/devkitpro/libtesla/include/ 2>/dev/null || true
         echo "===== 安装结果 ====="
         find /opt/devkitpro/libtesla/include -type f
 
