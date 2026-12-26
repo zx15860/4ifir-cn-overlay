@@ -32,12 +32,10 @@ CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
            -mtp=soft -fPIE -O2 -Wall \
            -D__SWITCH__ $(INCLUDE)
 
-# TESLA_IMPL 只在编译 main.cpp 时定义，生成 libtesla 的全部实现
+# TESLA_INIT_IMPL 生成 libtesla 全部实现（只能在一个编译单元里定义）
 CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
-            -DTESLA_IMPL \
-            -DSTB_TRUETYPE_IMPLEMENTATION \
-            -DSTB_IMAGE_IMPLEMENTATION \
-            -DSTB_IMAGE_WRITE_IMPLEMENTATION
+            -DTESLA_INIT_IMPL \
+            -DSTB_TRUETYPE_IMPLEMENTATION
 
 LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
             -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
@@ -50,7 +48,6 @@ export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
 TARGET := 4ifir-cn-overlay
 BUILD  := build
 
-# libtesla 是 header-only，只编译项目自身的 cpp
 SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
 OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
@@ -70,9 +67,6 @@ clean:
 	@rm -rf $(BUILD)
 
 info:
-	@echo "DEVKITPRO = $(DEVKITPRO)"
-	@echo "CXX       = $(CXX)"
-	@echo "--- 源码 ---"
-	@echo $(SRCS)
-	@echo "--- CXXFLAGS ---"
-	@echo $(CXXFLAGS)
+	@echo "CXX      = $(CXX)"
+	@echo "SRCS     = $(SRCS)"
+	@echo "CXXFLAGS = $(CXXFLAGS)"
