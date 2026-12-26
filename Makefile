@@ -56,18 +56,18 @@ DEPS := $(OBJECTS:.o=.d)
 
 all: $(BUILD)/$(TARGET).nro
 
-$(BUILD):
-	@[ -d $@ ] || mkdir -p $@
-
-$(BUILD)/%.o: %.cpp | $(BUILD)
+$(BUILD)/%.o: %.cpp
+	@mkdir -p $(BUILD)
 	@echo "  CXX   $<"
 	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
 
-$(BUILD)/%.o: %.c | $(BUILD)
+$(BUILD)/%.o: %.c
+	@mkdir -p $(BUILD)
 	@echo "  CC    $<"
 	@$(CC) -MMD -MP -c $< -o $@ $(CFLAGS)
 
 $(BUILD)/$(TARGET).elf: $(OBJECTS)
+	@mkdir -p $(BUILD)
 	@echo "  LD    $@"
 	@$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBS)
 
