@@ -1,278 +1,213 @@
-// 4ifir-cn-overlay — 4IFIR 中文界面 overlay (libtesla)
-
 #define TESLA_INIT_IMPL
-#include <tesla/tesla.hpp>
-
-#include <cstdio>
-#include <cstring>
+#include <tesla.hpp>
+#include <switch.h>
 #include <string>
-#include <vector>
-#include <map>
-#include <algorithm>
+#include <fstream>
+#include <sys/stat.h>
 
-// ------------------------- 配置项定义 -------------------------
-struct Setting {
-    const char* key;
-    const char* label;
-    int min, max, step;
+// ============ 配置结构 ============
+struct Config {
+    int chargeCurrent = 1500;
+    int chargeLimit = 100;
+    int chargeMode = 0;
+    int brightnessCurve = 2;
+    int colorTemp = 50;
+    bool eyeCare = false;
+    int colorMode = 0;
+    int perfMode = 2;
+    int tempLimit = 85;
+    int fanCurve = 1;
+    int memTiming = 1;
+    int i2cMode = 0;
+    int watchdog = 1;
 };
 
-struct EnumSetting {
-    const char* key;
-    const char* label;
-    std::vector<const char*> options;
-};
+Config g_config;
+const char* CONFIG_PATH = "sdmc:/config/4ifir-cn.ini";
 
-static const std::vector<Setting> kSettings = {
-    {"charging_current",       "充电电流限制 (mA)", 500, 3000, 100},
-    {"battery_capacity_scale", "电池容量缩放 (%)",    50,  100,   5},
-    {"home_led_brightness",    "HOME LED 亮度",        0,    8,   1},
-    {"alt_brightness",         "ALT 亮度",             0,  100,   1},
-    {"glossiness",             "光泽度",               0,  100,   5},
-    {"transparency",           "透明度",               0,  100,   5},
-};
-
-static const std::vector<Setting> kToggles = {
-    {"battery_capacity_auto", "电池容量自动",         0, 1, 1},
-    {"governor_experimental", "频率调节器（实验性）", 0, 1, 1},
-    {"governor_vrr_smooth",   "VRR 平滑过渡",         0, 1, 1},
-    {"prism_enabled",         "启用 PRISM",           0, 1, 1},
-};
-
-static const std::vector<EnumSetting> kEnums = {
-    {"prism_mode", "PRISM 模式", {
-        "关闭", "彩虹", "呼吸", "流光", "静态", "随机", "自定义"
-    }},
-    {"color_mode", "颜色模式", {
-        "默认", "暖色", "冷色", "高对比", "护眼"
-    }},
-    {"emc_solver", "内存时序求解器", {
-        "自动", "保守", "激进"
-    }},
-    {"i2c_mode", "I2C 模式", {
-        "自动", "标准", "快速", "高速"
-    }},
-    {"watchdog", "系统看门狗", {
-        "关闭", "低", "中", "高"
-    }},
-};
-
-// ------------------------- INI 读写 -------------------------
-static std::map<std::string, std::string> g_values;
-
-static std::string getVal(const char* key, const char* def = "0") {
-    auto it = g_values.find(key);
-    return (it != g_values.end()) ? it->second : std::string(def);
-}
-
-static void setVal(const char* key, const std::string& v) {
-    g_values[key] = v;
-}
-
-static void LoadIni() {
-    FILE* f = fopen("sdmc:/config/4IFIR/config.ini", "r");
+// ============ INI 读写 ============
+void SaveIni() {
+    mkdir("sdmc:/config", 0777);
+    std::ofstream f(CONFIG_PATH);
     if (!f) return;
-    char line[256];
-    while (fgets(line, sizeof(line), f)) {
-        char* eq = strchr(line, '=');
-        if (!eq || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
-        *eq = 0;
-        std::string k(line);
-        std::string v(eq + 1);
-        while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back();
-        while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
-        g_values[k] = v;
+    f << "[charge]\ncurrent=" << g_config.chargeCurrent << "\nlimit=" << g_config.chargeLimit << "\nmode=" << g_config.chargeMode << "\n";
+    f << "[display]\nbrightness=" << g_config.brightnessCurve << "\ncolortemp=" << g_config.colorTemp << "\neyecare=" << (g_config.eyeCare ? 1 : 0) << "\ncolormode=" << g_config.colorMode << "\n";
+    f << "[performance]\nmode=" << g_config.perfMode << "\ntemplimit=" << g_config.tempLimit << "\nfan=" << g_config.fanCurve << "\n";
+    f << "[advanced]\nmemtiming=" << g_config.memTiming << "\ni2c=" << g_config.i2cMode << "\nwatchdog=" << g_config.watchdog << "\n";
+}
+
+void LoadIni() {
+    std::ifstream f(CONFIG_PATH);
+    if (!f) return;
+    std::string line, section;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#' || line[0] == ';') continue;
+        if (line[0] == '[') { section = line.substr(1, line.size() - 2); continue; }
+        auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = line.substr(0, eq);
+        int val = std::stoi(line.substr(eq + 1));
+        
+        if (section == "charge") {
+            if (key == "current") g_config.chargeCurrent = val;
+            else if (key == "limit") g_config.chargeLimit = val;
+            else if (key == "mode") g_config.chargeMode = val;
+        } else if (section == "display") {
+            if (key == "brightness") g_config.brightnessCurve = val;
+            else if (key == "colortemp") g_config.colorTemp = val;
+            else if (key == "eyecare") g_config.eyeCare = (val != 0);
+            else if (key == "colormode") g_config.colorMode = val;
+        } else if (section == "performance") {
+            if (key == "mode") g_config.perfMode = val;
+            else if (key == "templimit") g_config.tempLimit = val;
+            else if (key == "fan") g_config.fanCurve = val;
+        } else if (section == "advanced") {
+            if (key == "memtiming") g_config.memTiming = val;
+            else if (key == "i2c") g_config.i2cMode = val;
+            else if (key == "watchdog") g_config.watchdog = val;
+        }
     }
-    fclose(f);
 }
 
-static void SaveIni() {
-    FILE* f = fopen("sdmc:/config/4IFIR/config.ini", "w");
-    if (!f) return;
-    fprintf(f, "[values]\n");
-    for (auto& kv : g_values)
-        fprintf(f, "%s=%s\n", kv.first.c_str(), kv.second.c_str());
-    fclose(f);
+int CycleValue(int cur, int min, int max, int step, bool forward) {
+    int v = forward ? cur + step : cur - step;
+    if (v > max) v = min;
+    if (v < min) v = max;
+    return v;
 }
 
-static void ApplyToService() {
-    // TODO: IPC 逆向确认后接入
-    // auto sess = smGetService("4ifir");
-    // sendRequest(sess, IPC_SET_CONFIG_VALUES, &g_values, ...);
-}
-
-// ------------------------- UI -------------------------
-
-// 数值调节页
-class NumericScreen : public tsl::Gui {
+// ============ 子菜单：电源与充电 ============
+class ChargeGui : public tsl::Gui {
 public:
-    virtual tsl::elm::Element* createUI() override {
+    tsl::elm::ListItem *itemCurrent = nullptr;
+    tsl::elm::ListItem *itemLimit = nullptr;
+    tsl::elm::TrackBar *barMode = nullptr;
+
+    tsl::elm::Element* createUI() override {
+        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "电源与充电");
         auto list = new tsl::elm::List();
 
-        list->addItem(new tsl::elm::CategoryHeader("充电与电源"));
-        addTrackBar(list, kSettings[0]);
-        addTrackBar(list, kSettings[1]);
-        addTrackBar(list, kSettings[2]);
+        // 充电电流
+        itemCurrent = new tsl::elm::ListItem("充电电流");
+        itemCurrent->setRightText(std::to_string(g_config.chargeCurrent) + "mA");
+        itemCurrent->setOnClickCallback([this](HidNpadButton keys) {
+            if (keys & HidNpadButton_A) {
+                g_config.chargeCurrent = CycleValue(g_config.chargeCurrent, 500, 3000, 100, true);
+                itemCurrent->setRightText(std::to_string(g_config.chargeCurrent) + "mA");
+                SaveIni();
+            }
+        });
+        list->addItem(itemCurrent);
 
-        list->addItem(new tsl::elm::CategoryHeader("显示"));
-        addTrackBar(list, kSettings[3]);
-        addTrackBar(list, kSettings[4]);
-        addTrackBar(list, kSettings[5]);
+        // 充电上限
+        itemLimit = new tsl::elm::ListItem("充电上限");
+        itemLimit->setRightText(std::to_string(g_config.chargeLimit) + "%");
+        itemLimit->setOnClickCallback([this](HidNpadButton keys) {
+            if (keys & HidNpadButton_A) {
+                g_config.chargeLimit = CycleValue(g_config.chargeLimit, 80, 100, 5, true);
+                itemLimit->setRightText(std::to_string(g_config.chargeLimit) + "%");
+                SaveIni();
+            }
+        });
+        list->addItem(itemLimit);
 
-        auto root = new tsl::elm::OverlayFrame("4IFIR 设置", "v1.0 · 数值调节");
-        root->setContent(list);
-        return root;
-    }
-
-private:
-    void addTrackBar(tsl::elm::List* list, const Setting& s) {
-        int val = std::stoi(getVal(s.key, "0"));
-        auto* bar = new tsl::elm::TrackBar(s.label);
-        bar->setStep(s.step);
-        bar->setValue(val);
-        bar->setChangeListener([this, s](int newVal) {
-            setVal(s.key, std::to_string(newVal));
+        // 充电模式
+        list->addItem(new tsl::elm::ListItem("充电模式"));
+        barMode = new tsl::elm::TrackBar("模式", { "自动", "标准", "快速", "涓流" });
+        barMode->setProgress(g_config.chargeMode);
+        barMode->setValueChangedCallback([this](int val) {
+            g_config.chargeMode = val;
             SaveIni();
         });
-        list->addItem(bar);
+        list->addItem(barMode);
+
+        frame->setContent(list);
+        return frame;
     }
 };
 
-// 开关页
-class ToggleScreen : public tsl::Gui {
+// ============ 子菜单：屏幕与显示 ============
+class DisplayGui : public tsl::Gui {
 public:
-    virtual tsl::elm::Element* createUI() override {
+    tsl::elm::ListItem *itemBrightness = nullptr;
+    tsl::elm::ToggleListItem *toggleEyeCare = nullptr;
+
+    tsl::elm::Element* createUI() override {
+        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "屏幕与显示");
         auto list = new tsl::elm::List();
 
-        list->addItem(new tsl::elm::CategoryHeader("功能开关"));
-        for (auto& t : kToggles) {
-            bool on = getVal(t.key, "0") != "0";
-            auto* toggle = new tsl::elm::ToggleListItem(t.label, on);
-            toggle->setStateChangedListener([this, t](bool checked) {
-                setVal(t.key, checked ? "1" : "0");
+        static const char* brightnessNames[] = {"柔和", "标准", "明亮", "鲜艳", "户外"};
+        itemBrightness = new tsl::elm::ListItem("亮度曲线");
+        itemBrightness->setRightText(brightnessNames[g_config.brightnessCurve]);
+        itemBrightness->setOnClickCallback([this](HidNpadButton keys) {
+            if (keys & HidNpadButton_A) {
+                g_config.brightnessCurve = (g_config.brightnessCurve + 1) % 5;
+                itemBrightness->setRightText(brightnessNames[g_config.brightnessCurve]);
                 SaveIni();
-            });
-            list->addItem(toggle);
-        }
+            }
+        });
+        list->addItem(itemBrightness);
 
-        auto root = new tsl::elm::OverlayFrame("4IFIR 设置", "v1.0 · 功能开关");
-        root->setContent(list);
-        return root;
+        toggleEyeCare = new tsl::elm::ToggleListItem("护眼模式", g_config.eyeCare);
+        toggleEyeCare->setStateChangedCallback([this](bool state) {
+            g_config.eyeCare = state;
+            SaveIni();
+        });
+        list->addItem(toggleEyeCare);
+
+        frame->setContent(list);
+        return frame;
     }
 };
 
-// 枚举选择页
-class EnumScreen : public tsl::Gui {
+// ============ 主菜单 ============
+class MainMenu : public tsl::Gui {
 public:
-    virtual tsl::elm::Element* createUI() override {
+    tsl::elm::Element* createUI() override {
+        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "主菜单");
         auto list = new tsl::elm::List();
 
-        list->addItem(new tsl::elm::CategoryHeader("模式选择"));
-        for (size_t i = 0; i < kEnums.size(); i++) {
-            const auto& e = kEnums[i];
-            int cur = std::stoi(getVal(e.key, "0"));
-            if (cur < 0 || cur >= (int)e.options.size()) cur = 0;
-
-            auto* entry = new tsl::elm::ListItem(e.label, e.options[cur]);
-            entry->setClickListener([this, i, cur](u64 keys) -> bool {
-                if (keys & tsl::INPUT_BUTTON_A) {
-                    const auto& en = kEnums[i];
-                    int next = (cur + 1) % (int)en.options.size();
-                    setVal(en.key, std::to_string(next));
-                    SaveIni();
-                    tsl::changeTo<EnumScreen>();
-                    return true;
+        // 使用全局 tsl::changeTo 跳转菜单
+        auto addMenu = [](const char* name, auto guiFactory) {
+            auto item = new tsl::elm::ListItem(name);
+            item->setOnClickCallback([guiFactory](HidNpadButton keys) {
+                if (keys & HidNpadButton_A) {
+                    tsl::changeTo<decltype(guiFactory())::element_type>(); 
                 }
-                return false;
             });
-            list->addItem(entry);
-        }
+            list->addItem(item);
+        };
 
-        auto root = new tsl::elm::OverlayFrame("4IFIR 设置", "v1.0 · 模式选择");
-        root->setContent(list);
-        return root;
-    }
-};
+        addMenu("电源与充电", [] { return std::make_unique<ChargeGui>(); });
+        addMenu("屏幕与显示", [] { return std::make_unique<DisplayGui>(); });
 
-// 主菜单
-class MainScreen : public tsl::Gui {
-public:
-    virtual tsl::elm::Element* createUI() override {
-        auto list = new tsl::elm::List();
-
-        list->addItem(new tsl::elm::CategoryHeader("设置分类"));
-
-        auto* m1 = new tsl::elm::ListItem("数值调节");
-        m1->setClickListener([](u64 keys) -> bool {
-            if (keys & tsl::INPUT_BUTTON_A) {
-                tsl::changeTo<NumericScreen>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m1);
-
-        auto* m2 = new tsl::elm::ListItem("功能开关");
-        m2->setClickListener([](u64 keys) -> bool {
-            if (keys & tsl::INPUT_BUTTON_A) {
-                tsl::changeTo<ToggleScreen>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m2);
-
-        auto* m3 = new tsl::elm::ListItem("模式选择");
-        m3->setClickListener([](u64 keys) -> bool {
-            if (keys & tsl::INPUT_BUTTON_A) {
-                tsl::changeTo<EnumScreen>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m3);
-
-        list->addItem(new tsl::elm::CategoryHeader("操作"));
-
-        auto* save = new tsl::elm::ListItem("保存并应用");
-        save->setClickListener([](u64 keys) -> bool {
-            if (keys & tsl::INPUT_BUTTON_A) {
+        // 保存配置
+        auto saveItem = new tsl::elm::ListItem("保存配置");
+        saveItem->setOnClickCallback([](HidNpadButton keys) {
+            if (keys & HidNpadButton_A) {
                 SaveIni();
-                ApplyToService();
-                tsl::changeTo<MainScreen>();
-                return true;
             }
-            return false;
         });
-        list->addItem(save);
+        list->addItem(saveItem);
 
-        auto* reset = new tsl::elm::ListItem("恢复默认值");
-        reset->setClickListener([](u64 keys) -> bool {
-            if (keys & tsl::INPUT_BUTTON_A) {
-                g_values.clear();
-                SaveIni();
-                tsl::changeTo<MainScreen>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(reset);
-
-        auto root = new tsl::elm::OverlayFrame("4IFIR 中文界面", "v1.0 · 主菜单");
-        root->setContent(list);
-        return root;
+        frame->setContent(list);
+        return frame;
     }
 };
 
-class MyOverlay : public tsl::Overlay {
+// ============ Overlay 入口 ============
+class MyApp : public tsl::Overlay {
 public:
-    virtual std::unique_ptr<tsl::Gui> loadInitialGui() override {
-        return std::make_unique<MainScreen>();
+    void initServices() override { LoadIni(); }
+    void exitServices() override {}
+    void onShow() override {}
+    void onHide() override { SaveIni(); }
+
+    std::unique_ptr<tsl::Gui> loadInitialGui() override {
+        return std::make_unique<MainMenu>();
     }
 };
 
+// ============ 导出 ============
 int main(int argc, char** argv) {
-    (void)argc; (void)argv;
-    LoadIni();
-    return tsl::loop<MyOverlay>(argc, argv);
-}
+    return tsl::loop<MyApp>(argc, argv);
