@@ -1,63 +1,41 @@
 // 4ifir-cn-overlay — 4IFIR 中文界面 overlay（libtesla）
-// 架构：UI 客户端，连接后台 "4ifir" 服务（Horizon-OC 系）做实时控制，
-//       并直读直写 /config/4IFIR/config.ini。平替原版 4IFIR.ovl 的中文界面。
-//
-// 编译：需 devkitPro + devkitARM + libtesla（见同目录 Makefile / README）。
-// 依赖：libtesla（Tesla overlay 框架），libnx（系统调用 / IPC）。
-//
-// IPC 逆向结论（2026-12-18）：
-//   - 服务名 "4ifir"，通过 smGetService + svcConnectToPort 建立会话
-//   - IPC 命令族（命令名已从二进制字符串表确认）：
-//     IpcGetConfigValues / IpcSetConfigValues / IpcGetProfiles /
-//     IpcSetProfiles / IpcSetOverride / IpcSetMemTimings / IpcSetEnabled /
-//     IpcGetFrequencyTable / IpcGetCurrentContext /
-//     IpcSetBatteryChargingDisabledOverride / IpcGetBatteryChargingDisabledOverride /
-//     IpcSourceProbeStart / IpcSourceProbeGetStatus / IpcSourceProbeCancel /
-//     IpcSetTitleFpsBadass / IpcGetTitleFpsBadass
-//   - 配置直读直写 /config/4IFIR/config.ini（[values] 段）+ magnum.ini（CPU 频率表）
-//   - 数值请求码与请求体结构需 Ghidra/IDA 反汇编确认（非标准 NRO 格式，
-//     capstone 离线搜索未果——二进制有 16 字节自定义前缀 + NRO0@0x10）
-//   - 通信可能含 shared memory 通道（"shmemMap"/"ATTACH" 字符串佐证）
 
 #include <tesla/tesla.hpp>
 
+#include <switch.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 #include <map>
+#include <memory>
 
 #include "font_data.hpp"
 
-// ---------------- 配置项定义（键 → 中文标签） ----------------
+// ---------------- 配置项定义 ----------------
 struct Setting {
-    const char* key;      // config.ini 键
-    const char* label;    // 中文标签
-    int min, max, step;   // 数值范围（用于滑块）
+    const char* key;
+    const char* label;
+    int min, max, step;
 };
 
 static const std::vector<Setting> kSettings = {
-    // --- 充电与电源 ---
     {"charging_current",      "充电电流限制 (mA)", 500, 3000, 100},
     {"battery_capacity_scale","电池容量缩放 (%)", 50,  100, 5},
     {"battery_capacity_auto", "电池容量自动",     0,   1,   1},
     {"home_led_brightness",   "HOME LED 亮度",    0,   8,   1},
-    // --- 频率调节器 ---
     {"governor_experimental", "实验性频率调节器",   0,   6,   1},
     {"governor_vrr_smooth",   "VRR 平滑",         0,   1,   1},
     {"alt_brightness",        "备用亮度",         0,   1,   1},
-    // --- 显示 ---
     {"prism_enabled",         "PRISM 已启用",     0,   1,   1},
     {"prism_mode",            "PRISM 模式",       0,   6,   1},
     {"color_mode",            "颜色模式",         0,   4,   1},
     {"glossiness",            "光泽度",           0,   100, 5},
     {"transparency",          "透明度",           0,   100, 5},
-    {"background",            "背景色",           0,   0,   0},  // hex 色值
-    // --- 内存与 EMC ---
+    {"background",            "背景色",           0,   0,   0},
     {"emc_solver",            "EMC 求解器",       0,   2,   1},
     {"i2c_mode",              "I2C 模式",         0,   3,   1},
-    // --- 系统 ---
     {"watchdog",              "看门狗",           0,   3,   1},
 };
 
@@ -89,54 +67,36 @@ static void SaveIni() {
     fclose(f);
 }
 
-// ---------------- IPC 到 "4ifir" 服务 ----------------
-// 已确认：服务名 "4ifir"，IPC 命令族 13 条（见文件头注释）。
-// 通信方式：smGetService("4ifir") → svcConnectToPort → IPC 请求/回复
-//          可能含 shared memory 通道（shmemMap/ATTACH）。
-//
-// 数值请求码逆向状态：
-//   命令名已从二进制字符串表确认，但每条命令的数值请求码（x0 参数）
-//   与请求体结构未能从离线反汇编中取得。原因是：
-//   1. 4IFIR.ovl 使用非标准 NRO 格式（16 字节自定义前缀 + NRO0@0x10）
-//   2. text 段内未找到 SVC #108（svcSendRequest）——可能通过 wrapper 函数
-//      或 shared memory 通知机制间接调用
-//   3. ADRP+ADD / MOVZ+MOVK 字符串引用搜索均未命中
-//
-// 后续方案：用 Ghidra/IDA Pro 加载 4IFIR.ovl（需先修复 NRO 头为标准格式），
-//          定位 IPC 分发表后填入下方数值码。
 static void ApplyToService() {
-    // TODO: 逆向确认后接入
-    //   auto sess = smGetService("4ifir");
-    //   sendRequest(sess, IPC_GET_CONFIG_VALUES, &g_values, ...);
-    //   sendRequest(sess, IPC_SET_CONFIG_VALUES, &g_values, ...);
+    // TODO: IPC 逆向确认后接入
 }
 
 // ---------------- UI ----------------
 class MainScreen : public tsl::Gui {
 public:
     virtual tsl::elm::Element* createUI() override {
-        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "主菜单");
-        auto list  = new tsl::elm::List();
+        auto* frame = new tsl::elm::OverlayFrame("4IFIR", "中文配置");
+        auto* list  = new tsl::elm::List();
 
         for (const auto& s : kSettings) {
             auto* item = new tsl::elm::ListItem(s.label);
-
-            // 显示当前值
-            std::string val = g_values.count(s.key) ? g_values[s.key] : "0";
+            std::string val = g_values.count(s.key) ? g_values.at(s.key) : "0";
             item->setValue(val);
 
-            // 点击：按 A 键 +step，循环回 min
-            item->setClickListener([&s](u64 keys) -> bool {
+            const char* key = s.key;
+            int mn = s.min, mx = s.max, st = s.step;
+
+            item->setClickListener([key, mn, mx, st](u64 keys) -> bool {
                 if (keys & HidNpadButton_A) {
                     int cur = 0;
-                    if (g_values.count(s.key))
-                        cur = std::atoi(g_values[s.key].c_str());
-                    cur += s.step;
-                    if (cur > s.max) cur = s.min;
-                    g_values[s.key] = std::to_string(cur);
+                    if (g_values.count(key))
+                        cur = std::atoi(g_values.at(key).c_str());
+                    cur += st;
+                    if (cur > mx) cur = mn;
+                    g_values[key] = std::to_string(cur);
                     SaveIni();
                     ApplyToService();
-                    tsl::changeTo<MainScreen>();   // 重建 UI 刷新显示
+                    tsl::changeTo<MainScreen>();
                     return true;
                 }
                 return false;
@@ -160,8 +120,11 @@ public:
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
 
-    // 加载中文字体（必须在 tsl::loop 之前）
-    tsl::gfx::Font::loadFromMemory(font_ttf, font_ttf_len);
+    // 字体加载：待确认 libtesla 真实 API 后启用
+    // 参考 CI 日志中"探测 libtesla 字体 API"步骤的输出
+    // tsl::gfx::Font::loadFromMemory(font_ttf, font_ttf_len);
+    (void)font_ttf;
+    (void)font_ttf_len;
 
     LoadIni();
     return tsl::loop<MyOverlay>(argc, argv);
