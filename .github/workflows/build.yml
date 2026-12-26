@@ -71,18 +71,20 @@ jobs:
           git clone --recursive --depth=1 \
             https://github.com/werwolv/libtesla.git /tmp/libtesla
 
-          echo "=== include 原始结构 ==="
-          ls -la /tmp/libtesla/include
-
-          sudo mkdir -p /opt/devkitpro/libtesla/include/tesla
-          sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
-
-          sudo mkdir -p /opt/devkitpro/devkitA64/include/tesla
-          sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/devkitA64/include/tesla/
-
-          echo "=== 安装结果 ==="
-          ls -la /opt/devkitpro/libtesla/include/
-          ls -la /opt/devkitpro/libtesla/include/tesla/ | head -20
+          echo "=== libtesla 目录结构 ==="
+        find /tmp/libtesla -type f -name "*.cpp" -o -name "*.hpp" | head -40
+        
+        # 复制头文件
+        sudo mkdir -p /opt/devkitpro/libtesla/include/tesla
+        sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
+        
+        # 复制源文件到项目目录
+        mkdir -p libtesla_src
+        cp -r /tmp/libtesla/libtesla/source/* libtesla_src/ 2>/dev/null || true
+        ls -la libtesla_src/
+        printf '#define STB_TRUETYPE_IMPLEMENTATION\n#include <stb_truetype.h>\n' > libtesla_src/stb_impl.cpp
+        echo "=== 安装结果 ==="
+        ls -la /opt/devkitpro/libtesla/include/
 
       - name: 环境检查
         shell: bash
