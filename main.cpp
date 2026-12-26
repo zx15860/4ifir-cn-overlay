@@ -141,11 +141,15 @@ public:
         this->append(list);
     }
 };
+class MyOverlay : public tsl::Overlay {
+public:
+    MyOverlay() : tsl::Overlay("4IFIR 中文", "1.0.0") {
+        this->setInitialScreen(std::make_shared<MainScreen>());
+    }
+};
 
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     LoadIni();
-    auto screen = std::make_shared<MainScreen>();
-    tsl::Gui::Overlay::setInitialScreen(screen);
-    return tsl::loop<tsl::Gui::Overlay>(argc, argv);
+    return tsl::loop<MyOverlay>(argc, argv);
 }
