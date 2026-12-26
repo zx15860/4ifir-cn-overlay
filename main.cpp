@@ -5,23 +5,48 @@
 #include <fstream>
 #include <sys/stat.h>
 
-// ==================== 配置 ====================
+// ==================== 配置结构 ====================
 struct Config {
-    int chargeCurrent = 1500;
-    int chargeLimit   = 100;
-    int chargeMode    = 0;
+    int chargeCurrent   = 1500;
+    int chargeLimit     = 100;
+    int chargeMode      = 0;
     int brightnessCurve = 2;
-    int colorTemp     = 50;
-    bool eyeCare      = false;
-    int perfMode      = 2;
-    int tempLimit     = 85;
-    int fanCurve      = 1;
+    int colorTemp       = 50;
+    bool eyeCare        = false;
+    int perfMode        = 2;
+    int tempLimit       = 85;
+    int fanCurve        = 1;
 };
 
 static Config g_config;
 static const char* CONFIG_PATH = "sdmc:/config/4ifir-cn.ini";
 
-// ==================== INI 读写 ====================
+// ==================== 工具函数 ====================
+
+// 无异常整数解析（因为编译开启了 -fno-exceptions）
+static bool ParseInt(const std::string &s, int &out) {
+    int val = 0;
+    bool ok = false;
+    bool neg = false;
+    for (size_t i = 0; i < s.size(); i++) {
+        char c = s[i];
+        if (c == '-' && !ok) { neg = true; continue; }
+        if (c >= '0' && c <= '9') { val = val * 10 + (c - '0'); ok = true; }
+        else break;
+    }
+    if (!ok) return false;
+    out = neg ? -val : val;
+    return true;
+}
+
+static int CycleValue(int cur, int minV, int maxV, int step) {
+    int v = cur + step;
+    if (v > maxV) v = minV;
+    if (v < minV) v = maxV;
+    return v;
+}
+
+// ==================== INI 保存 ====================
 static void SaveIni() {
     mkdir("sdmc:/config", 0777);
     std::ofstream f(CONFIG_PATH);
@@ -40,6 +65,7 @@ static void SaveIni() {
       << "fan="       << g_config.fanCurve  << "\n";
 }
 
+// ==================== INI 读取 ====================
 static void LoadIni() {
     std::ifstream f(CONFIG_PATH);
     if (!f) return;
@@ -52,59 +78,47 @@ static void LoadIni() {
         }
         auto eq = line.find('=');
         if (eq == std::string::npos) continue;
+
         std::string key = line.substr(0, eq);
+        std::string vstr = line.substr(eq + 1);
+
         int val = 0;
-        try { val = std::stoi(line.substr(eq + 1)); } catch (...) { continue; }
+        if (!ParseInt(vstr, val)) continue;
 
         if (section == "charge") {
-            if (key == "current") g_config.chargeCurrent = val;
-            else if (key == "limit") g_config.chargeLimit = val;
-            else if (key == "mode")  g_config.chargeMode  = val;
+            if (key == "current")      g_config.chargeCurrent = val;
+            else if (key == "limit")   g_config.chargeLimit   = val;
+            else if (key == "mode")    g_config.chargeMode    = val;
         } else if (section == "display") {
-            if (key == "brightness") g_config.brightnessCurve = val;
-            else if (key == "colortemp") g_config.colorTemp = val;
-            else if (key == "eyecare")   g_config.eyeCare = (val != 0);
+            if (key == "brightness")   g_config.brightnessCurve = val;
+            else if (key == "colortemp") g_config.colorTemp   = val;
+            else if (key == "eyecare") g_config.eyeCare = (val != 0);
         } else if (section == "performance") {
-            if (key == "mode")      g_config.perfMode  = val;
+            if (key == "mode")         g_config.perfMode    = val;
             else if (key == "templimit") g_config.tempLimit = val;
-            else if (key == "fan")  g_config.fanCurve  = val;
+            else if (key == "fan")     g_config.fanCurve    = val;
         }
     }
 }
 
-static int CycleValue(int cur, int minV, int maxV, int step) {
-    int v = cur + step;
-    if (v > maxV) v = minV;
-    if (v < minV) v = maxV;
-    return v;
-}
-
-// ==================== 电源与充电 ====================
+// ==================== 子菜单：电源与充电 ====================
 class ChargeGui : public tsl::Gui {
 private:
     tsl::elm::ListItem *m_itemCurrent = nullptr;
     tsl::elm::ListItem *m_itemLimit   = nullptr;
-
-    void refreshCurrent() {
-        if (m_itemCurrent)
-            m_itemCurrent->setValue(std::to_string(g_config.chargeCurrent) + " mA");
-    }
-    void refreshLimit() {
-        if (m_itemLimit)
-            m_itemLimit->setValue(std::to_string(g_config.chargeLimit) + " %");
-    }
 
 public:
     tsl::elm::Element* createUI() override {
         auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "电源与充电");
         auto list  = new tsl::elm::List();
 
+        // 充电电流
         m_itemCurrent = new tsl::elm::ListItem("充电电流");
         m_itemCurrent->setValue(std::to_string(g_config.chargeCurrent) + " mA");
         m_itemCurrent->setClickListener([this](u64 keys) -> bool {
             if (keys & HidNpadButton_A) {
                 g_config.chargeCurrent = CycleValue(g_config.chargeCurrent, 500, 3000, 100);
-                this->refreshCurrent();
+                m_itemCurrent->setValue(std::to_string(g_config.chargeCurrent) + " mA");
                 SaveIni();
                 return true;
             }
@@ -112,12 +126,13 @@ public:
         });
         list->addItem(m_itemCurrent);
 
+        // 充电上限
         m_itemLimit = new tsl::elm::ListItem("充电上限");
         m_itemLimit->setValue(std::to_string(g_config.chargeLimit) + " %");
         m_itemLimit->setClickListener([this](u64 keys) -> bool {
             if (keys & HidNpadButton_A) {
                 g_config.chargeLimit = CycleValue(g_config.chargeLimit, 80, 100, 5);
-                this->refreshLimit();
+                m_itemLimit->setValue(std::to_string(g_config.chargeLimit) + " %");
                 SaveIni();
                 return true;
             }
@@ -125,14 +140,17 @@ public:
         });
         list->addItem(m_itemLimit);
 
-        list->addItem(new tsl::elm::CategoryHeader("充电模式"));
-
-        auto *barMode = new tsl::elm::TrackBar("模式");
-        barMode->setValue(g_config.chargeMode);
+        // 充电模式
+        auto *barMode = new tsl::elm::TrackBar("充电模式");
         barMode->setProgress(g_config.chargeMode);
-        barMode->setChangeListener([this](s32 val) {
-            g_config.chargeMode = val;
-            SaveIni();
+        barMode->setClickListener([this](u64 keys) -> bool {
+            if (keys & HidNpadButton_A) {
+                g_config.chargeMode = CycleValue(g_config.chargeMode, 0, 3, 1);
+                barMode->setProgress(g_config.chargeMode);
+                SaveIni();
+                return true;
+            }
+            return false;
         });
         list->addItem(barMode);
 
@@ -141,7 +159,7 @@ public:
     }
 };
 
-// ==================== 屏幕与显示 ====================
+// ==================== 子菜单：屏幕与显示 ====================
 class DisplayGui : public tsl::Gui {
 private:
     tsl::elm::ListItem *m_itemBrightness = nullptr;
@@ -149,7 +167,7 @@ private:
 
     static const char* brightnessName(int i) {
         static const char* names[] = { "柔和", "标准", "明亮", "鲜艳", "户外" };
-        return names[(i >= 0 && i < 5) ? i : 1];
+        return (i >= 0 && i < 5) ? names[i] : names[1];
     }
 
 public:
@@ -157,6 +175,7 @@ public:
         auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "屏幕与显示");
         auto list  = new tsl::elm::List();
 
+        // 亮度曲线
         m_itemBrightness = new tsl::elm::ListItem("亮度曲线");
         m_itemBrightness->setValue(brightnessName(g_config.brightnessCurve));
         m_itemBrightness->setClickListener([this](u64 keys) -> bool {
@@ -170,6 +189,7 @@ public:
         });
         list->addItem(m_itemBrightness);
 
+        // 色温
         m_itemColorTemp = new tsl::elm::ListItem("色温");
         m_itemColorTemp->setValue(std::to_string(g_config.colorTemp));
         m_itemColorTemp->setClickListener([this](u64 keys) -> bool {
@@ -183,6 +203,7 @@ public:
         });
         list->addItem(m_itemColorTemp);
 
+        // 护眼模式
         auto *toggle = new tsl::elm::ToggleListItem("护眼模式", g_config.eyeCare);
         toggle->setStateChangedListener([this](bool state) {
             g_config.eyeCare = state;
@@ -195,7 +216,7 @@ public:
     }
 };
 
-// ==================== 性能与散热 ====================
+// ==================== 子菜单：性能与散热 ====================
 class PerfGui : public tsl::Gui {
 private:
     tsl::elm::ListItem *m_itemTemp = nullptr;
@@ -205,6 +226,7 @@ public:
         auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "性能与散热");
         auto list  = new tsl::elm::List();
 
+        // 温度上限
         m_itemTemp = new tsl::elm::ListItem("温度上限");
         m_itemTemp->setValue(std::to_string(g_config.tempLimit) + " C");
         m_itemTemp->setClickListener([this](u64 keys) -> bool {
@@ -218,12 +240,17 @@ public:
         });
         list->addItem(m_itemTemp);
 
+        // 风扇曲线
         auto *fanBar = new tsl::elm::TrackBar("风扇曲线");
-        fanBar->setValue(g_config.fanCurve);
         fanBar->setProgress(g_config.fanCurve);
-        fanBar->setChangeListener([this](s32 val) {
-            g_config.fanCurve = val;
-            SaveIni();
+        fanBar->setClickListener([this](u64 keys) -> bool {
+            if (keys & HidNpadButton_A) {
+                g_config.fanCurve = CycleValue(g_config.fanCurve, 0, 4, 1);
+                fanBar->setProgress(g_config.fanCurve);
+                SaveIni();
+                return true;
+            }
+            return false;
         });
         list->addItem(fanBar);
 
@@ -268,8 +295,6 @@ public:
             return false;
         });
         list->addItem(itemPerf);
-
-        list->addItem(new tsl::elm::BlankSpace());
 
         auto *itemSave = new tsl::elm::ListItem("保存配置");
         itemSave->setClickListener([](u64 keys) -> bool {
