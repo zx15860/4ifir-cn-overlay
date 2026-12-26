@@ -37,14 +37,13 @@ jobs:
     - name: 安装 libtesla
       run: |
         git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git libtesla_src
-        echo "===== 目录结构 ====="
-        ls -la libtesla_src/
-        echo "===== 所有 cpp ====="
-        find libtesla_src -name "*.cpp" -not -path "*/.git/*"
-        echo "===== 所有 hpp ====="
-        find libtesla_src -name "*.hpp" -not -path "*/.git/*"
-        mkdir -p /opt/devkitpro/libtesla/include
-        cp -r libtesla_src/include/* /opt/devkitpro/libtesla/include/
+        echo "===== 仓库文件清单 ====="
+        find libtesla_src -not -path "*/.git/*" -type f
+        echo "===== 安装头文件 ====="
+        mkdir -p /opt/devkitpro/libtesla/include/tesla
+        cp libtesla_src/include/tesla.hpp /opt/devkitpro/libtesla/include/tesla/
+        echo "===== 安装结果 ====="
+        ls -la /opt/devkitpro/libtesla/include/tesla/
 
     - name: 源码清单
       run: make info
@@ -56,4 +55,4 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: 4ifir-cn-overlay
-        path: "*.nro"
+        path: build/*.nro
