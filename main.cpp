@@ -109,11 +109,12 @@ static void ApplyToService() {
 }
 
 // ---------------- UI ----------------
-class MainScreen : public tsl::elm::OverlayFrame {
+class MainScreen : public tsl::Gui {
 public:
-    MainScreen() : tsl::elm::OverlayFrame("4IFIR 中文", "中文补丁设置") {
+    MainScreen() : tsl::Gui() {
     }
 };
+
 class MyOverlay : public tsl::Overlay {
 public:
     virtual std::unique_ptr<tsl::Gui> loadInitialGui() override {
