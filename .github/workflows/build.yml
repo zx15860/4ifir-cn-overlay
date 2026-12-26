@@ -35,6 +35,19 @@ jobs:
         cp libtesla_src/include/stb_truetype.h /opt/devkitpro/libtesla/include/ 2>/dev/null || true
         find /opt/devkitpro/libtesla/include -type f
 
+    - name: 诊断环境
+      run: |
+        echo "=== DEVKITPRO ==="
+        echo $DEVKITPRO
+        echo "=== 查找 libnx.a ==="
+        find / -name "libnx.a" 2>/dev/null
+        echo "=== 查找 switch_rules ==="
+        find / -name "switch_rules" 2>/dev/null
+        echo "=== libnx 目录结构 ==="
+        ls -R /opt/devkitpro/libnx 2>/dev/null | head -50
+        echo "=== portlibs ==="
+        ls /opt/devkitpro/portlibs/switch/lib 2>/dev/null | head -20
+
     - name: 构建
       run: make -j$(nproc)
 
