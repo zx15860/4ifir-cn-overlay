@@ -1,5 +1,3 @@
-# 4ifir-cn-overlay Makefile
-
 ifeq ($(strip $(DEVKITPRO)),)
 DEVKITPRO := /opt/devkitpro
 endif
@@ -25,14 +23,12 @@ TESLA_SRC := libtesla_src
 
 INCLUDE := -I$(LIBNX)/include \
            -I$(LIBTESLA)/include \
-           -I$(TESLA_SRC)/include \
            -I$(PORTLIBS)/include
 
 CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
            -mtp=soft -fPIE -O2 -Wall \
            -D__SWITCH__ $(INCLUDE)
 
-# TESLA_INIT_IMPL 生成 libtesla 全部实现（只能在一个编译单元里定义）
 CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
             -DTESLA_INIT_IMPL \
             -DSTB_TRUETYPE_IMPLEMENTATION
@@ -53,7 +49,7 @@ OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
 .PHONY: all clean info
 
-all: $(BUILD)/$(TARGET).nro
+all: $(BUILD)/$(TARGET).ovl
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
@@ -62,6 +58,9 @@ $(BUILD)/%.o: %.cpp
 $(BUILD)/$(TARGET).nro: $(OBJS)
 	@mkdir -p $(BUILD)
 	$(CXX) $(LDFLAGS) $^ $(LIBS) -o $@
+
+$(BUILD)/$(TARGET).ovl: $(BUILD)/$(TARGET).nro
+	@cp $< $@
 
 clean:
 	@rm -rf $(BUILD)
