@@ -16,7 +16,6 @@ ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS	:=	-g -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)
 CFLAGS	+=	-Iinclude -D__SWITCH__
 
-# 注意：libtesla 需要 RTTI，不能加 -fno-rtti
 CXXFLAGS	:= $(CFLAGS) -fno-exceptions -std=gnu++20
 
 ASFLAGS	:=	-g $(ARCH)
@@ -60,7 +59,7 @@ $(BUILD)/%.o: source/%.cpp
 $(BUILD)/$(TARGET).elf: $(OBJECTS)
 	@mkdir -p $(BUILD)
 	@echo "  LD    $@"
-	@$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBPATHS) $(LIBS)
+	@$(CXX) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBPATHS) $(LIBS)
 
 $(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
 	@echo "  NRO   $@"
