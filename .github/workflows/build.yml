@@ -1,95 +1,36 @@
-name: 构建 4ifir-cn-overlay
+name: Build
 
 on:
   push:
-    branches: [主分支]
-  pull_request:
-    branches: [主分支]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
 
-      - name: 安装 devkitPro
-        shell: bash
-        run: |
-          set -euo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ca-certificates wget gnupg
-
-          sudo mkdir -p /usr/share/keyrings
-
-          for i in 1 2 3 4 5; do
-            if sudo wget --timeout=30 --tries=3 \
-              -U "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36" \
-              -O /usr/share/keyrings/devkitpro-pub.gpg \
-              https://apt.devkitpro.org/devkitpro-pub.gpg; then
-              break
-            fi
-            sleep 5
-          done
-
-          test -s /usr/share/keyrings/devkitpro-pub.gpg
-
-          echo "deb [signed-by=/usr/share/keyrings/devkitpro-pub.gpg] https://apt.devkitpro.org stable main" \
-            | sudo tee /etc/apt/sources.list.d/devkitpro.list
-
-          sudo apt-get update
-          sudo apt-get install -y devkitpro-pacman
-
-          for i in 1 2 3 4 5; do
-            if sudo dkp-pacman -Sy --noconfirm; then break; fi
-            echo "第 $i 次同步失败，20 秒后重试..."; sleep 20
-          done
-
-          for i in 1 2 3 4 5; do
-            if sudo dkp-pacman -S --noconfirm --needed \
-              switch-dev switch-tools switch-pkg-config \
-              switch-freetype switch-libpng switch-zlib; then break; fi
-            echo "第 $i 次安装失败，20 秒后重试..."; sleep 20
-          done
-
-          echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
-          echo "DEVKITARM=/opt/devkitpro/devkitA64" >> "$GITHUB_ENV"
-          echo "PORTLIBS=/opt/devkitpro/portlibs" >> "$GITHUB_ENV"
-          echo "PATH=$PATH:/opt/devkitpro/tools/bin:/opt/devkitpro/devkitA64/bin" >> "$GITHUB_ENV"
-
-    - name: 安装 libtesla
+    - name: Setup
       shell: bash
       run: |
         set -euo pipefail
         git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
-        echo "===== 顶层目录 ====="
-        ls -la /tmp/libtesla
-        echo "===== 所有 cpp 文件 ====="
+        mkdir -p /opt/devkitpro/libtesla/include/tesla
+        cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
         find /tmp/libtesla -name "*.cpp" -not -path "*/.git/*"
-        sudo mkdir -p /opt/devkitpro/libtesla/include/tesla
-        sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
-    - name: 环境检查
+        ls -la /tmp/libtesla
+
+    - name: Build
       shell: bash
-      run: make info
+      run: make -j$(nproc)
 
-      - name: 查看 libtesla API
-        run: grep -n "namespace\|class Overlay\|setInitialScreen\|int loop" /opt/devkitpro/libtesla/include/tesla/tesla.hpp > /tmp/api.txt; cat /tmp/api.txt; cat main.cpp
-      - name: 构建
-        shell: bash
-        run: make -j"$(nproc)"
-
-      - name: 上传
-        uses: actions/upload-artifact@v4
-        with:
-          name: 4ifir-cn-overlay-build
-          path: |
-            build/*.nro
-            build/*.ovl
-            *.zip
-          if-no-files-found: warn
+    - name: Upload
+      uses: actions/upload-artifact@v4
+      with:
+        name: nro
+        path: "*.nro"
