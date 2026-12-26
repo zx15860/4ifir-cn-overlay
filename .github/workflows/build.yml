@@ -8,31 +8,24 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: devkitpro/devkita64:latest
 
     steps:
     - uses: actions/checkout@v4
       with:
         submodules: recursive
 
-    - name: 检查环境
+    - name: Setup devkitPro
+      uses: devkitPro/setup-devkitpro@v1
+
+    - name: 安装 Switch 库
       run: |
-        echo "===== /opt/devkitpro ====="
-        ls -la /opt/devkitpro/
-        echo "===== devkitARM/bin ====="
-        ls -la /opt/devkitpro/devkitARM/bin/ 2>/dev/null | head -20
-        echo "===== which ====="
-        which aarch64-none-elf-g++ || echo "不在PATH"
-        echo "===== PATH ====="
-        echo $PATH
-        env | grep -i devkit || true
+        sudo dkp-pacman -S --noconfirm switch-sdl2 switch-sdl2_image switch-sdl2_ttf switch-freetype switch-libjpeg-turbo switch-libpng switch-zlib
 
     - name: 安装 libtesla
       run: |
         git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
         mkdir -p /opt/devkitpro/libtesla/include/tesla
         cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
-        echo "===== cpp 文件 ====="
         find /tmp/libtesla -name "*.cpp" -not -path "*/.git/*"
 
     - name: 构建
