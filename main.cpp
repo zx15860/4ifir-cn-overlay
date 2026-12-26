@@ -111,7 +111,7 @@ static void ApplyToService() {
 // ---------------- UI ----------------
 class MainScreen : public tsl::ui::OverlayFrame {
 public:
-    MainScreen() : tsl::ui::OverlayFrame("4IFIR 中文", tsl::ui::Orientation::Portrait) {
+    MainScreen() : tsl::ui::OverlayFrame("4IFIR 中文", "中文补丁设置") {
         auto list = std::make_shared<tsl::ui::List>();
         for (size_t i = 0; i < kSettings.size(); ++i) {
             const Setting& s = kSettings[i];
