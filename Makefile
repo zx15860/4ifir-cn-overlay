@@ -19,8 +19,6 @@ STRIP := $(DEVKITARM)/bin/$(PREFIX)-strip
 export DEVKITPRO DEVKITARM LIBNX LIBTESLA PORTLIBS
 export CC CXX AR STRIP
 
-TESLA_SRC := libtesla_src
-
 INCLUDE := -I$(LIBNX)/include \
            -I$(LIBTESLA)/include \
            -I$(PORTLIBS)/include
@@ -30,8 +28,7 @@ CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
            -D__SWITCH__ $(INCLUDE)
 
 CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
-            -DTESLA_INIT_IMPL \
-            -DSTB_TRUETYPE_IMPLEMENTATION
+            -DTESLA_INIT_IMPL
 
 LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
             -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
