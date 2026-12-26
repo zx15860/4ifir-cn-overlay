@@ -109,10 +109,10 @@ static void ApplyToService() {
 }
 
 // ---------------- UI ----------------
-class MainScreen : public tsl::Gui::OverlayFrame {
+class MainScreen : public tsl::elm::OverlayFrame {
 public:
-    MainScreen() : tsl::Gui::OverlayFrame("4IFIR 中文", "中文补丁设置") {
-        auto list = std::make_shared<tsl::Gui::List>();
+    MainScreen() : tsl::elm::OverlayFrame("4IFIR 中文", "中文补丁设置") {
+        auto list = std::make_shared<tsl::elm::List>();
         for (size_t i = 0; i < kSettings.size(); ++i) {
             const Setting& s = kSettings[i];
             int val = 0;
@@ -120,18 +120,18 @@ public:
             if (it != g_values.end()) val = atoi(it->second.c_str());
             char buf[64];
             snprintf(buf, sizeof(buf), "%s: %d", s.label, val);
-            auto item = std::make_shared<tsl::Gui::Button>(buf);
+            auto item = std::make_shared<tsl::elm::Button>(buf);
             item->set_clicked_callback([this, s, val]() {
-                auto slider = std::make_shared<tsl::Gui::Slider>(s.min, s.max, s.step, val);
+                auto slider = std::make_shared<tsl::elm::Slider>(s.min, s.max, s.step, val);
                 slider->set_label(s.label);
-                auto apply = std::make_shared<tsl::Gui::Button>("保存");
+                auto apply = std::make_shared<tsl::elm::Button>("保存");
                 apply->set_clicked_callback([this, s, slider]() {
                     g_values[s.key] = std::to_string(slider->value());
                     ApplyToService();
                     SaveIni();
                     this->close();
                 });
-                auto frame = std::make_shared<tsl::Gui::OverlayFrame>(s.label, "");
+                auto frame = std::make_shared<tsl::elm::OverlayFrame>(s.label, "");
                 frame->append(slider);
                 frame->append(apply);
                 this->push(frame);
@@ -143,8 +143,8 @@ public:
 };
 class MyOverlay : public tsl::Overlay {
 public:
-    MyOverlay() : tsl::Overlay("4IFIR 中文", "1.0.0") {
-        this->setInitialScreen(std::make_shared<MainScreen>());
+    virtual std::unique_ptr<tsl::Gui> loadInitialGui() override {
+        return std::make_unique<MainScreen>();
     }
 };
 
