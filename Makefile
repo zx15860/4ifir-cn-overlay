@@ -44,31 +44,30 @@ export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 export APP_TITLE	:=	4IFIR-CN
 
 #---------------------------------------------------------------------------------
-vpath %.cpp $(SOURCES)
-vpath %.c  $(SOURCES)
-
-OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(wildcard $(SOURCES)/*.cpp)))
-OBJECTS += $(patsubst %.c,$(BUILD)/%.o,$(notdir $(wildcard $(SOURCES)/*.c)))
+# 源文件列表（显式指定，不用 wildcard）
+OBJECTS := $(BUILD)/main.o
 
 DEPS := $(OBJECTS:.o=.d)
 
-.PHONY: all clean
+.PHONY: all clean info
 
 all: $(BUILD)/$(TARGET).nro
 
-$(BUILD)/%.o: %.cpp
+info:
+	@echo "SOURCES dir contents:"
+	@ls -la $(SOURCES)/
+	@echo "OBJECTS = $(OBJECTS)"
+	@echo "LIBPATHS = $(LIBPATHS)"
+
+$(BUILD)/main.o: $(SOURCES)/main.cpp
 	@mkdir -p $(BUILD)
 	@echo "  CXX   $<"
 	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
 
-$(BUILD)/%.o: %.c
-	@mkdir -p $(BUILD)
-	@echo "  CC    $<"
-	@$(CC) -MMD -MP -c $< -o $@ $(CFLAGS)
-
 $(BUILD)/$(TARGET).elf: $(OBJECTS)
 	@mkdir -p $(BUILD)
 	@echo "  LD    $@"
+	@echo "  objs: $(OBJECTS)"
 	@$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBPATHS) $(LIBS)
 
 $(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
