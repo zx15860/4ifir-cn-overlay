@@ -28,7 +28,7 @@ INCLUDE := -I$(LIBNX)/include -I$(LIBTESLA)/include -I$(PORTLIBS)/include
 CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
            -mtp=soft -fPIE -O2 -Wall \
            -D__SWITCH__ $(INCLUDE)
-CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=c++17
+CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20
 LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
             -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
             -L$(LIBNX)/lib -L$(PORTLIBS)/lib
