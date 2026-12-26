@@ -24,7 +24,7 @@ jobs:
 
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ca-certificates wget gnupg cmake
+            ca-certificates wget gnupg
 
           sudo mkdir -p /usr/share/keyrings
 
@@ -56,7 +56,7 @@ jobs:
           echo "PORTLIBS=/opt/devkitpro/portlibs" >> "$GITHUB_ENV"
           echo "PATH=$PATH:/opt/devkitpro/tools/bin:/opt/devkitpro/devkitA64/bin" >> "$GITHUB_ENV"
 
-      - name: 编译安装 libtesla
+      - name: 安装 libtesla（header-only）
         shell: bash
         run: |
           set -euo pipefail
@@ -64,33 +64,20 @@ jobs:
           git clone --recursive --depth=1 \
             https://github.com/werwolv/libtesla.git /tmp/libtesla
 
-          cd /tmp/libtesla
           echo "=== 仓库结构 ==="
-          ls -la
+          ls -la /tmp/libtesla
+          echo "=== include 内容 ==="
+          ls -la /tmp/libtesla/include
 
-          if [ ! -f Makefile ]; then
-            for d in libtesla source src lib; do
-              if [ -f "$d/Makefile" ]; then cd "$d"; break; fi
-            done
-          fi
+          sudo mkdir -p /opt/devkitpro/devkitA64/include
+          sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/devkitA64/include/
 
-          if [ -f CMakeLists.txt ] && [ ! -f Makefile ]; then
-            mkdir -p build && cd build
-            cmake .. -DCMAKE_INSTALL_PREFIX=/opt/devkitpro/libtesla
-            make -j"$(nproc)"
-            sudo make install
-          else
-            make -j"$(nproc)"
-            sudo make install
-          fi
-
-          sudo mkdir -p /opt/devkitpro/devkitARM
-          [ -e /opt/devkitpro/devkitARM/libtesla ] || \
-            sudo ln -s /opt/devkitpro/libtesla /opt/devkitpro/devkitARM/libtesla
+          sudo mkdir -p /opt/devkitpro/libtesla
+          sudo cp -r /tmp/libtesla/include /opt/devkitpro/libtesla/
 
           echo "=== 安装结果 ==="
-          ls -la /opt/devkitpro/libtesla/ || true
-          ls -la /opt/devkitpro/libtesla/lib/ || true
+          ls -la /opt/devkitpro/devkitA64/include/
+          ls -la /opt/devkitpro/libtesla/include/
 
       - name: 环境检查
         shell: bash
