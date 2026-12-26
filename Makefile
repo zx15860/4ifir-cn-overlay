@@ -11,8 +11,6 @@ TARGET		:=	4ifir-cn-overlay
 BUILD		:=	build
 SOURCES		:=	source
 INCLUDES	:=	include
-DATA		:=	data
-ROMFS		:=	romfs
 
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
@@ -32,7 +30,7 @@ export PORTLIBS	:=	$(DEVKITPRO)/portlibs/switch
 export PATH	:=	$(DEVKITPRO)/tools/bin:$(PORTLIBS)/bin:$(PATH)
 export PKG_CONFIG_PATH := $(PORTLIBS)/lib/pkgconfig
 
-LIBDIRS	:= $(PORTLIBS) $(LIBNX) $(DEVKITPRO)/libtesla
+LIBDIRS	:=	$(PORTLIBS) $(DEVKITPRO)/libnx $(DEVKITPRO)/libtesla
 
 #---------------------------------------------------------------------------------
 export DEPSDIR	:=	$(CURDIR)/$(BUILD)
@@ -45,22 +43,6 @@ export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
 export APP_TITLE	:=	4IFIR-CN
 
-.PHONY: $(BUILD) clean all
-
-#---------------------------------------------------------------------------------
-all: $(BUILD)
-
-$(BUILD):
-	@[ -d $@ ] || mkdir -p $@
-	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
-
-#---------------------------------------------------------------------------------
-clean:
-	@echo clean ...
-	@rm -fr $(BUILD)
-
-#---------------------------------------------------------------------------------
-# 编译规则（由上面的递归 make 调用）
 #---------------------------------------------------------------------------------
 vpath %.cpp $(SOURCES)
 vpath %.c  $(SOURCES)
@@ -70,11 +52,18 @@ OBJECTS += $(patsubst %.c,$(BUILD)/%.o,$(notdir $(wildcard $(SOURCES)/*.c)))
 
 DEPS := $(OBJECTS:.o=.d)
 
-$(BUILD)/%.o: %.cpp
+.PHONY: all clean
+
+all: $(BUILD)/$(TARGET).nro
+
+$(BUILD):
+	@[ -d $@ ] || mkdir -p $@
+
+$(BUILD)/%.o: %.cpp | $(BUILD)
 	@echo "  CXX   $<"
 	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
 
-$(BUILD)/%.o: %.c
+$(BUILD)/%.o: %.c | $(BUILD)
 	@echo "  CC    $<"
 	@$(CC) -MMD -MP -c $< -o $@ $(CFLAGS)
 
@@ -84,8 +73,10 @@ $(BUILD)/$(TARGET).elf: $(OBJECTS)
 
 $(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
 	@echo "  NRO   $@"
-	@$(ELF2NRO) $< $(BUILD)/$(TARGET).nro
+	@$(ELF2NRO) $< $@
 
-all: $(BUILD)/$(TARGET).nro
+clean:
+	@echo clean ...
+	@rm -fr $(BUILD)
 
 -include $(DEPS)
