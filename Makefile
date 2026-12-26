@@ -1,57 +1,72 @@
-#---------------------------------------------------------------------------------
-.SUFFIXES:
-#---------------------------------------------------------------------------------
+# 4ifir-cn-overlay Makefile
 
 ifeq ($(strip $(DEVKITPRO)),)
-$(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
+DEVKITPRO := /opt/devkitpro
+endif
+ifeq ($(strip $(DEVKITARM)),)
+DEVKITARM := $(DEVKITPRO)/devkitA64
 endif
 
-TOPDIR ?= $(CURDIR)
-include $(DEVKITPRO)/libnx/switch_rules
+LIBNX    := $(DEVKITPRO)/libnx
+LIBTESLA := $(DEVKITPRO)/libtesla
+PORTLIBS := $(DEVKITPRO)/portlibs/switch
 
-#---------------------------------------------------------------------------------
-# TARGET is the name of the output
-# BUILD is the directory where object files & intermediate files will be placed
-# SOURCES is a list of directories containing source code
-# DATA is a list of directories containing data files
-# INCLUDES is a list of directories containing header files
-#---------------------------------------------------------------------------------
-TARGET      := 4ifir-cn
-BUILD       := build
-SOURCES     := source
-DATA        := data
-INCLUDES    := include
+PREFIX := aarch64-none-elf
 
-APP_TITLE   := 4IFIR CN
-APP_AUTHOR  := 4IFIR
-APP_VERSION := 1.0.0
+CC    := $(DEVKITARM)/bin/$(PREFIX)-gcc
+CXX   := $(DEVKITARM)/bin/$(PREFIX)-g++
+AR    := $(DEVKITARM)/bin/$(PREFIX)-ar
+STRIP := $(DEVKITARM)/bin/$(PREFIX)-strip
 
-#---------------------------------------------------------------------------------
-# options for code generation
-#---------------------------------------------------------------------------------
-ARCH    := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
+export DEVKITPRO DEVKITARM LIBNX LIBTESLA PORTLIBS
+export CC CXX AR STRIP
 
-CFLAGS  := -g -Wall -O2 -ffunction-sections \
-           $(ARCH) $(DEFINES)
+TESLA_SRC := libtesla_src
 
-CFLAGS  += $(INCLUDE) -D__SWITCH__
+INCLUDE := -I$(LIBNX)/include \
+           -I$(LIBTESLA)/include \
+           -I$(TESLA_SRC)/include \
+           -I$(PORTLIBS)/include
 
-CXXFLAGS := $(CFLAGS) -fno-exceptions -std=gnu++20
+CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
+           -mtp=soft -fPIE -O2 -Wall \
+           -D__SWITCH__ $(INCLUDE)
 
-ASFLAGS := -g $(ARCH)
-LDFLAGS := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+# TESLA_INIT_IMPL 生成 libtesla 全部实现（只能在一个编译单元里定义）
+CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
+            -DTESLA_INIT_IMPL \
+            -DSTB_TRUETYPE_IMPLEMENTATION
 
-# 使用 pkg-config 自动获取依赖（推荐）
-LIBS    := $(shell $(PKG_CONFIG) --libs libnx freetype2 libpng zlib) -lm
+LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
+            -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
+            -L$(LIBNX)/lib -L$(PORTLIBS)/lib
 
-#---------------------------------------------------------------------------------
-# list of directories containing libraries, this must be the top level containing
-# include and lib
-#---------------------------------------------------------------------------------
-LIBDIRS := $(PORTLIBS) $(LIBNX) $(TOPDIR)/libtesla
+LIBS := -lnx -lfreetype -lpng -lz -lm -lstdc++ -lpthread
 
-#---------------------------------------------------------------------------------
-# no real need to edit anything past this point unless you need to add additional
-# rules for different file extensions
-#---------------------------------------------------------------------------------
-ifneq ($(BUILD),$(notdir $(CURDIR)))
+export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
+
+TARGET := 4ifir-cn-overlay
+BUILD  := build
+
+SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
+OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
+
+.PHONY: all clean info
+
+all: $(BUILD)/$(TARGET).nro
+
+$(BUILD)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD)/$(TARGET).nro: $(OBJS)
+	@mkdir -p $(BUILD)
+	$(CXX) $(LDFLAGS) $^ $(LIBS) -o $@
+
+clean:
+	@rm -rf $(BUILD)
+
+info:
+	@echo "CXX      = $(CXX)"
+	@echo "SRCS     = $(SRCS)"
+	@echo "CXXFLAGS = $(CXXFLAGS)"
