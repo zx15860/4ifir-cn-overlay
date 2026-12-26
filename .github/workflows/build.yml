@@ -46,10 +46,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y devkitpro-pacman
 
-          sudo dkp-pacman -Sy --noconfirm
-          sudo dkp-pacman -S --noconfirm --needed \
-            switch-dev switch-tools switch-pkg-config \
-            switch-freetype switch-libpng switch-zlib
+          for i in 1 2 3 4 5; do
+            if sudo dkp-pacman -Sy --noconfirm; then break; fi
+            echo "第 $i 次同步失败，20 秒后重试..."; sleep 20
+          done
+
+          for i in 1 2 3 4 5; do
+            if sudo dkp-pacman -S --noconfirm --needed \
+              switch-dev switch-tools switch-pkg-config \
+              switch-freetype switch-libpng switch-zlib; then break; fi
+            echo "第 $i 次安装失败，20 秒后重试..."; sleep 20
+          done
 
           echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
           echo "DEVKITARM=/opt/devkitpro/devkitA64" >> "$GITHUB_ENV"
@@ -64,20 +71,18 @@ jobs:
           git clone --recursive --depth=1 \
             https://github.com/werwolv/libtesla.git /tmp/libtesla
 
-          echo "=== 仓库结构 ==="
-          ls -la /tmp/libtesla
-          echo "=== include 内容 ==="
+          echo "=== include 原始结构 ==="
           ls -la /tmp/libtesla/include
 
-          sudo mkdir -p /opt/devkitpro/devkitA64/include
-          sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/devkitA64/include/
+          sudo mkdir -p /opt/devkitpro/libtesla/include/tesla
+          sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
 
-          sudo mkdir -p /opt/devkitpro/libtesla
-          sudo cp -r /tmp/libtesla/include /opt/devkitpro/libtesla/
+          sudo mkdir -p /opt/devkitpro/devkitA64/include/tesla
+          sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/devkitA64/include/tesla/
 
           echo "=== 安装结果 ==="
-          ls -la /opt/devkitpro/devkitA64/include/
           ls -la /opt/devkitpro/libtesla/include/
+          ls -la /opt/devkitpro/libtesla/include/tesla/ | head -20
 
       - name: 环境检查
         shell: bash
@@ -92,7 +97,7 @@ jobs:
         with:
           name: 4ifir-cn-overlay-build
           path: |
-            build/*.ovl
             build/*.nro
+            build/*.ovl
             *.zip
           if-no-files-found: warn
