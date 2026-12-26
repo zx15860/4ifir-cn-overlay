@@ -49,9 +49,7 @@ jobs:
           sudo dkp-pacman -Sy --noconfirm
           sudo dkp-pacman -S --noconfirm --needed \
             switch-dev switch-tools switch-pkg-config \
-            aarch64-none-elf-freetype \
-            aarch64-none-elf-libpng \
-            aarch64-none-elf-zlib
+            switch-freetype switch-libpng switch-zlib
 
           echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
           echo "DEVKITARM=/opt/devkitpro/devkitA64" >> "$GITHUB_ENV"
