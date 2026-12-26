@@ -23,7 +23,8 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
 
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ca-certificates wget gnupg
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates wget gnupg cmake
 
           sudo mkdir -p /usr/share/keyrings
 
@@ -39,14 +40,18 @@ jobs:
 
           test -s /usr/share/keyrings/devkitpro-pub.gpg
 
-          echo "deb [signed-by=/usr/share/keyrings/devkitpro-pub.gpg] https://apt.devkitpro.org stable main" | sudo tee /etc/apt/sources.list.d/devkitpro.list
+          echo "deb [signed-by=/usr/share/keyrings/devkitpro-pub.gpg] https://apt.devkitpro.org stable main" \
+            | sudo tee /etc/apt/sources.list.d/devkitpro.list
 
           sudo apt-get update
           sudo apt-get install -y devkitpro-pacman
 
           sudo dkp-pacman -Sy --noconfirm
           sudo dkp-pacman -S --noconfirm --needed \
-            switch-dev switch-tools switch-pkg-config
+            switch-dev switch-tools switch-pkg-config \
+            aarch64-none-elf-freetype \
+            aarch64-none-elf-libpng \
+            aarch64-none-elf-zlib
 
           echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
           echo "DEVKITARM=/opt/devkitpro/devkitA64" >> "$GITHUB_ENV"
@@ -58,34 +63,51 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 克隆并编译 libtesla
-          git clone --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
-          cd /tmp/libtesla
-          make -j"$(nproc)"
-          sudo make install
+          git clone --recursive --depth=1 \
+            https://github.com/werwolv/libtesla.git /tmp/libtesla
 
-          # 兼容 Makefile 里硬编码的 devkitARM 路径
-          sudo mkdir -p /opt/devkitpro/devkitARM
-          if [ ! -e /opt/devkitpro/devkitARM/libtesla ]; then
-            sudo ln -s /opt/devkitpro/libtesla /opt/devkitpro/devkitARM/libtesla 2>/dev/null || \
-            sudo cp -r /opt/devkitpro/libtesla /opt/devkitpro/devkitARM/
+          cd /tmp/libtesla
+          echo "=== 仓库结构 ==="
+          ls -la
+
+          if [ ! -f Makefile ]; then
+            for d in libtesla source src lib; do
+              if [ -f "$d/Makefile" ]; then cd "$d"; break; fi
+            done
           fi
 
-          # 确认 tesla.pkg 存在
+          if [ -f CMakeLists.txt ] && [ ! -f Makefile ]; then
+            mkdir -p build && cd build
+            cmake .. -DCMAKE_INSTALL_PREFIX=/opt/devkitpro/libtesla
+            make -j"$(nproc)"
+            sudo make install
+          else
+            make -j"$(nproc)"
+            sudo make install
+          fi
+
+          sudo mkdir -p /opt/devkitpro/devkitARM
+          [ -e /opt/devkitpro/devkitARM/libtesla ] || \
+            sudo ln -s /opt/devkitpro/libtesla /opt/devkitpro/devkitARM/libtesla
+
+          echo "=== 安装结果 ==="
           ls -la /opt/devkitpro/libtesla/ || true
-          ls -la /opt/devkitpro/devkitARM/libtesla/ || true
+          ls -la /opt/devkitpro/libtesla/lib/ || true
+
+      - name: 环境检查
+        shell: bash
+        run: make info
 
       - name: 构建
         shell: bash
-        run: |
-          set -e
-          make -j"$(nproc)"
+        run: make -j"$(nproc)"
 
       - name: 上传
         uses: actions/upload-artifact@v4
         with:
           name: 4ifir-cn-overlay-build
           path: |
-            *.ovl
+            build/*.ovl
+            build/*.nro
             *.zip
           if-no-files-found: warn
