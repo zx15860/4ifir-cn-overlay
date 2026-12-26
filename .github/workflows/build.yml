@@ -27,7 +27,6 @@ jobs:
 
           sudo mkdir -p /usr/share/keyrings
 
-          # 下载 GPG 密钥，失败重试 5 次（规避 403 限流）
           for i in 1 2 3 4 5; do
             if sudo wget --timeout=30 --tries=3 \
               -U "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36" \
@@ -45,18 +44,36 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y devkitpro-pacman
 
-          # 同步数据库
           sudo dkp-pacman -Sy --noconfirm
-
-          # 已移除 libtesla（官方仓库无此包）
           sudo dkp-pacman -S --noconfirm --needed \
             switch-dev switch-tools switch-pkg-config
 
-          # 写入环境变量供后续步骤使用
           echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
           echo "DEVKITARM=/opt/devkitpro/devkitA64" >> "$GITHUB_ENV"
           echo "PORTLIBS=/opt/devkitpro/portlibs" >> "$GITHUB_ENV"
           echo "PATH=$PATH:/opt/devkitpro/tools/bin:/opt/devkitpro/devkitA64/bin" >> "$GITHUB_ENV"
+
+      - name: 编译安装 libtesla
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 克隆并编译 libtesla
+          git clone --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
+          cd /tmp/libtesla
+          make -j"$(nproc)"
+          sudo make install
+
+          # 兼容 Makefile 里硬编码的 devkitARM 路径
+          sudo mkdir -p /opt/devkitpro/devkitARM
+          if [ ! -e /opt/devkitpro/devkitARM/libtesla ]; then
+            sudo ln -s /opt/devkitpro/libtesla /opt/devkitpro/devkitARM/libtesla 2>/dev/null || \
+            sudo cp -r /opt/devkitpro/libtesla /opt/devkitpro/devkitARM/
+          fi
+
+          # 确认 tesla.pkg 存在
+          ls -la /opt/devkitpro/libtesla/ || true
+          ls -la /opt/devkitpro/devkitARM/libtesla/ || true
 
       - name: 构建
         shell: bash
