@@ -109,10 +109,10 @@ static void ApplyToService() {
 }
 
 // ---------------- UI ----------------
-class MainScreen : public tsl::ui::OverlayFrame {
+class MainScreen : public tsl::gui::OverlayFrame {
 public:
-    MainScreen() : tsl::ui::OverlayFrame("4IFIR 中文", "中文补丁设置") {
-        auto list = std::make_shared<tsl::ui::List>();
+    MainScreen() : tsl::gui::OverlayFrame("4IFIR 中文", "中文补丁设置") {
+        auto list = std::make_shared<tsl::gui::List>();
         for (size_t i = 0; i < kSettings.size(); ++i) {
             const Setting& s = kSettings[i];
             int val = 0;
@@ -120,18 +120,18 @@ public:
             if (it != g_values.end()) val = atoi(it->second.c_str());
             char buf[64];
             snprintf(buf, sizeof(buf), "%s: %d", s.label, val);
-            auto item = std::make_shared<tsl::ui::Button>(buf);
+            auto item = std::make_shared<tsl::gui::Button>(buf);
             item->set_clicked_callback([this, s, val]() {
-                auto slider = std::make_shared<tsl::ui::Slider>(s.min, s.max, s.step, val);
+                auto slider = std::make_shared<tsl::gui::Slider>(s.min, s.max, s.step, val);
                 slider->set_label(s.label);
-                auto apply = std::make_shared<tsl::ui::Button>("保存");
+                auto apply = std::make_shared<tsl::gui::Button>("保存");
                 apply->set_clicked_callback([this, s, slider]() {
                     g_values[s.key] = std::to_string(slider->value());
                     ApplyToService();
                     SaveIni();
                     this->close();
                 });
-                auto frame = std::make_shared<tsl::ui::OverlayFrame>(s.label, "");
+                auto frame = std::make_shared<tsl::gui::OverlayFrame>(s.label, "");
                 frame->append(slider);
                 frame->append(apply);
                 this->push(frame);
