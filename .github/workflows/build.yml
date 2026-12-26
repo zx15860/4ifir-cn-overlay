@@ -19,10 +19,6 @@ jobs:
       run: |
         echo "===== 查找编译器 ====="
         find / -name "aarch64-none-elf-g++" 2>/dev/null
-        echo "===== 查找 pacman ====="
-        find / -name "*pacman*" -type f 2>/dev/null | head -20
-        echo "===== devkitpro 目录 ====="
-        ls -la /opt/devkitpro/ 2>/dev/null
         echo "===== 建立软链接 ====="
         REAL=$(find / -name "aarch64-none-elf-g++" -type f 2>/dev/null | head -1)
         if [ -n "$REAL" ]; then
@@ -40,11 +36,18 @@ jobs:
 
     - name: 安装 libtesla
       run: |
-        git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
-        mkdir -p /opt/devkitpro/libtesla/include/tesla
-        cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
-        echo "===== cpp 文件 ====="
-        find /tmp/libtesla -name "*.cpp" -not -path "*/.git/*"
+        git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git libtesla_src
+        echo "===== 目录结构 ====="
+        ls -la libtesla_src/
+        echo "===== 所有 cpp ====="
+        find libtesla_src -name "*.cpp" -not -path "*/.git/*"
+        echo "===== 所有 hpp ====="
+        find libtesla_src -name "*.hpp" -not -path "*/.git/*"
+        mkdir -p /opt/devkitpro/libtesla/include
+        cp -r libtesla_src/include/* /opt/devkitpro/libtesla/include/
+
+    - name: 源码清单
+      run: make info
 
     - name: 构建
       run: make -j$(nproc)
@@ -52,5 +55,5 @@ jobs:
     - name: 上传
       uses: actions/upload-artifact@v4
       with:
-        name: 4livr-cn-overlay
+        name: 4ifir-cn-overlay
         path: "*.nro"
