@@ -68,13 +68,12 @@ jobs:
       run: |
         set -euo pipefail
         git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
+        echo "===== 顶层目录 ====="
+        ls -la /tmp/libtesla
+        echo "===== 所有 cpp 文件 ====="
+        find /tmp/libtesla -name "*.cpp" -not -path "*/.git/*"
         sudo mkdir -p /opt/devkitpro/libtesla/include/tesla
         sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
-        mkdir -p libtesla_src
-        cp /tmp/libtesla/libtesla/source/*.cpp libtesla_src/ || true
-        printf '#define STB_TRUETYPE_IMPLEMENTATION\n#include <stb_truetype.h>\n' > libtesla_src/stb_impl.cpp
-        ls -la libtesla_src/
-
     - name: 环境检查
       shell: bash
       run: make info
