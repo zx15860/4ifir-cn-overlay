@@ -1,83 +1,72 @@
 # 4ifir-cn-overlay Makefile
 
 ifeq ($(strip $(DEVKITPRO)),)
-$(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
+DEVKITPRO := /opt/devkitpro
+endif
+ifeq ($(strip $(DEVKITARM)),)
+DEVKITARM := $(DEVKITPRO)/devkitA64
 endif
 
-include $(DEVKITPRO)/libnx/switch_rules
+LIBNX    := $(DEVKITPRO)/libnx
+LIBTESLA := $(DEVKITPRO)/libtesla
+PORTLIBS := $(DEVKITPRO)/portlibs/switch
 
-#---------------------------------------------------------------------------------
-TARGET		:=	4ifir-cn-overlay
-BUILD		:=	build
+PREFIX := aarch64-none-elf
 
-#---------------------------------------------------------------------------------
-ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
+CC    := $(DEVKITARM)/bin/$(PREFIX)-gcc
+CXX   := $(DEVKITARM)/bin/$(PREFIX)-g++
+AR    := $(DEVKITARM)/bin/$(PREFIX)-ar
+STRIP := $(DEVKITARM)/bin/$(PREFIX)-strip
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)
-CFLAGS	+=	-Iinclude -Ilibtesla_src/include -D__SWITCH__
+export DEVKITPRO DEVKITARM LIBNX LIBTESLA PORTLIBS
+export CC CXX AR STRIP
 
-CXXFLAGS	:= $(CFLAGS) -fno-exceptions -std=gnu++20
+TESLA_SRC := libtesla_src
 
-ASFLAGS	:=	-g $(ARCH)
-LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+INCLUDE := -I$(LIBNX)/include \
+           -I$(LIBTESLA)/include \
+           -I$(TESLA_SRC)/include \
+           -I$(PORTLIBS)/include
 
-LIBS	:=	-lnx -lfreetype -lglad -lEGL -lglapi -ldrm_nouveau -lpng -lz -lm
+CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
+           -mtp=soft -fPIE -O2 -Wall \
+           -D__SWITCH__ $(INCLUDE)
 
-#---------------------------------------------------------------------------------
-export PORTLIBS	:=	$(DEVKITPRO)/portlibs/switch
-export PATH	:=	$(DEVKITPRO)/tools/bin:$(PORTLIBS)/bin:$(PATH)
-export PKG_CONFIG_PATH := $(PORTLIBS)/lib/pkgconfig
+# TESLA_INIT_IMPL 生成 libtesla 全部实现（只能在一个编译单元里定义）
+CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
+            -DTESLA_INIT_IMPL \
+            -DSTB_TRUETYPE_IMPLEMENTATION
 
-LIBDIRS	:=	$(PORTLIBS) $(DEVKITPRO)/libnx $(DEVKITPRO)/libtesla
+LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
+            -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
+            -L$(LIBNX)/lib -L$(PORTLIBS)/lib
 
-CFLAGS		+=	$(foreach dir,$(LIBDIRS),-I$(dir)/include)
-CXXFLAGS	+=	$(foreach dir,$(LIBDIRS),-I$(dir)/include)
-export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
+LIBS := -lnx -lfreetype -lpng -lz -lm -lstdc++ -lpthread
 
-export APP_TITLE	:=	4IFIR-CN
+export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
 
-#---------------------------------------------------------------------------------
-# 项目源文件
-SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp)
-OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(SRCS)))
+TARGET := 4ifir-cn-overlay
+BUILD  := build
 
-# libtesla 源文件
-TESLA_SRCS := $(wildcard libtesla_src/libtesla/*.cpp)
-TESLA_OBJECTS := $(patsubst %.cpp,$(BUILD)/tesla_%.o,$(notdir $(TESLA_SRCS)))
+SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
+OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
-OBJECTS += $(TESLA_OBJECTS)
-
-DEPS := $(OBJECTS:.o=.d)
-
-.PHONY: all clean
+.PHONY: all clean info
 
 all: $(BUILD)/$(TARGET).nro
 
 $(BUILD)/%.o: %.cpp
-	@mkdir -p $(BUILD)
-	@echo "  CXX   $<"
-	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD)/%.o: source/%.cpp
+$(BUILD)/$(TARGET).nro: $(OBJS)
 	@mkdir -p $(BUILD)
-	@echo "  CXX   $<"
-	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
-
-$(BUILD)/tesla_%.o: libtesla_src/libtesla/%.cpp
-	@mkdir -p $(BUILD)
-	@echo "  CXX   $<"
-	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS) -Ilibtesla_src/include
-
-$(BUILD)/$(TARGET).elf: $(OBJECTS)
-	@mkdir -p $(BUILD)
-	@echo "  LD    $@"
-	@$(CXX) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBPATHS) $(LIBS)
-
-$(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
-	@echo "  NRO   $@"
-	@$(ELF2NRO) $< $@
+	$(CXX) $(LDFLAGS) $^ $(LIBS) -o $@
 
 clean:
-	@rm -fr $(BUILD)
+	@rm -rf $(BUILD)
 
--include $(DEPS)
+info:
+	@echo "CXX      = $(CXX)"
+	@echo "SRCS     = $(SRCS)"
+	@echo "CXXFLAGS = $(CXXFLAGS)"
