@@ -40,7 +40,7 @@ export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
 # 构建配置：源码在根目录的 main.cpp（不在 main/ 子目录）
 TARGET := 4ifir-cn-overlay
 BUILD  := build
-SRCS   := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
+SRCS  := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp) $(wildcard libtesla_src/*.cpp)
 OBJS   := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
 .PHONY: all clean info
