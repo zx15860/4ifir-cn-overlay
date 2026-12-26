@@ -35,11 +35,28 @@ jobs:
         cp libtesla_src/include/stb_truetype.h /opt/devkitpro/libtesla/include/ 2>/dev/null || true
         find /opt/devkitpro/libtesla/include -type f
 
+    - name: 下载中文字体并转为 C 数组
+      run: |
+        curl -L -o /tmp/NotoSansSC-Regular.otf \
+          "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf"
+        xxd -i /tmp/NotoSansSC-Regular.otf > font_data.hpp
+        head -c 200 font_data.hpp
+        echo ""
+        wc -c font_data.hpp
+
     - name: 构建
       run: make -j$(nproc)
+
+    - name: 重命名 nro 为 ovl
+      run: |
+        cd build
+        for f in *.nro; do
+          mv "$f" "${f%.nro}.ovl"
+        done
+        ls -la
 
     - name: 上传
       uses: actions/upload-artifact@v4
       with:
         name: 4ifir-cn-overlay
-        path: build/*.nro
+        path: build/*.ovl
