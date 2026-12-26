@@ -1,62 +1,57 @@
+#---------------------------------------------------------------------------------
+.SUFFIXES:
+#---------------------------------------------------------------------------------
+
 ifeq ($(strip $(DEVKITPRO)),)
-$(error "Please set DEVKITPRO in your environment.")
+$(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
 endif
 
+TOPDIR ?= $(CURDIR)
 include $(DEVKITPRO)/libnx/switch_rules
 
-TARGET      := 4ifir-cn.ovl
+#---------------------------------------------------------------------------------
+# TARGET is the name of the output
+# BUILD is the directory where object files & intermediate files will be placed
+# SOURCES is a list of directories containing source code
+# DATA is a list of directories containing data files
+# INCLUDES is a list of directories containing header files
+#---------------------------------------------------------------------------------
+TARGET      := 4ifir-cn
 BUILD       := build
-TESLA_DIR   := libtesla_src
+SOURCES     := source
+DATA        := data
+INCLUDES    := include
 
-APP_SOURCES := main.cpp
+APP_TITLE   := 4IFIR CN
+APP_AUTHOR  := 4IFIR
+APP_VERSION := 1.0.0
 
-# 用 wildcard 自动收集，避免手写路径写错
-TESLA_SOURCES := $(wildcard $(TESLA_DIR)/lib/libtesla/*.cpp) \
-                 $(wildcard $(TESLA_DIR)/lib/libtesla/gui/*.cpp) \
-                 $(wildcard $(TESLA_DIR)/lib/libtesla/gui/elements/*.cpp) \
-                 $(wildcard $(TESLA_DIR)/lib/libtesla/helpers/*.cpp)
+#---------------------------------------------------------------------------------
+# options for code generation
+#---------------------------------------------------------------------------------
+ARCH    := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-ARCH        := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
+CFLAGS  := -g -Wall -O2 -ffunction-sections \
+           $(ARCH) $(DEFINES)
 
-# 关键：不能加 -fno-rtti，libtesla 内部用了 dynamic_cast
-CXXFLAGS    := $(ARCH) -O2 -Wall -Wno-unused-variable -Wno-unused-function \
-               -Wno-unused-but-set-variable -fno-exceptions -std=c++20
-CFLAGS      := $(ARCH) -O2 -Wall -fno-exceptions -std=gnu17
+CFLAGS  += $(INCLUDE) -D__SWITCH__
 
-INCLUDES    := -I. \
-               -I$(TESLA_DIR)/include \
-               -I$(TESLA_DIR)/lib \
-               -I$(TESLA_DIR)/lib/libtesla \
-               -I$(PORTLIBS)/include \
-               -I$(LIBNX)/include
+CXXFLAGS := $(CFLAGS) -fno-exceptions -std=gnu++20
 
-LDFLAGS     := $(ARCH) -specs=$(DEVKITPRO)/libnx/switch.specs -g
-LIBS        := -lnx -lfreetype -lpng -lbz2 -lz -lm
+ASFLAGS := -g $(ARCH)
+LDFLAGS := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-ALL_SOURCES := $(APP_SOURCES) $(TESLA_SOURCES)
-OBJS        := $(patsubst %.cpp,$(BUILD)/%.o,$(ALL_SOURCES))
+# 使用 pkg-config 自动获取依赖（推荐）
+LIBS    := $(shell $(PKG_CONFIG) --libs libnx freetype2 libpng zlib) -lm
 
-.PHONY: all clean sources
+#---------------------------------------------------------------------------------
+# list of directories containing libraries, this must be the top level containing
+# include and lib
+#---------------------------------------------------------------------------------
+LIBDIRS := $(PORTLIBS) $(LIBNX) $(TOPDIR)/libtesla
 
-all: $(TARGET)
-
-sources:
-	@echo "$(ALL_SOURCES)"
-
-$(TARGET): $(OBJS)
-	@echo "LINK $@"
-	@$(CXX) $(LDFLAGS) $^ $(LIBS) -o $@
-	@echo "OK: $(TARGET)"
-
-$(BUILD)/%.o: %.cpp
-	@mkdir -p $(dir $@)
-	@echo "CXX $<"
-	@$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
-
-$(BUILD)/%.o: %.c
-	@mkdir -p $(dir $@)
-	@echo "CC $<"
-	@$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
-
-clean:
-	@rm -rf $(BUILD) $(TARGET)
+#---------------------------------------------------------------------------------
+# no real need to edit anything past this point unless you need to add additional
+# rules for different file extensions
+#---------------------------------------------------------------------------------
+ifneq ($(BUILD),$(notdir $(CURDIR)))
