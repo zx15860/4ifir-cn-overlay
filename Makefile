@@ -1,6 +1,4 @@
-#---------------------------------------------------------------------------------
-.SUFFIXES:
-#---------------------------------------------------------------------------------
+# 4ifir-cn-overlay Makefile
 
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
@@ -9,21 +7,17 @@ endif
 include $(DEVKITPRO)/libnx/switch_rules
 
 #---------------------------------------------------------------------------------
-# TARGET is the name of the output
-#---------------------------------------------------------------------------------
 TARGET		:=	4ifir-cn-overlay
 BUILD		:=	build
 SOURCES		:=	source
 INCLUDES	:=	include
+DATA		:=	data
+ROMFS		:=	romfs
 
-#---------------------------------------------------------------------------------
-# options for code generation
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
-			$(ARCH) $(DEFINES)
-
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++20
@@ -34,19 +28,12 @@ LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*
 LIBS	:=	-lnx
 
 #---------------------------------------------------------------------------------
-# list of directories containing libraries
-#---------------------------------------------------------------------------------
-export LIBNX_REQUIRED_VERSION	:=	>=4.6.0
-
 export PORTLIBS	:=	$(DEVKITPRO)/portlibs/switch
 export PATH	:=	$(DEVKITPRO)/tools/bin:$(PORTLIBS)/bin:$(PATH)
-
 export PKG_CONFIG_PATH := $(PORTLIBS)/lib/pkgconfig
 
 LIBDIRS	:= $(PORTLIBS) $(LIBNX) $(DEVKITPRO)/libtesla
 
-#---------------------------------------------------------------------------------
-# no real need to edit anything past this point
 #---------------------------------------------------------------------------------
 export DEPSDIR	:=	$(CURDIR)/$(BUILD)
 
@@ -73,27 +60,32 @@ clean:
 	@rm -fr $(BUILD)
 
 #---------------------------------------------------------------------------------
-else
+# 编译规则（由上面的递归 make 调用）
+#---------------------------------------------------------------------------------
+vpath %.cpp $(SOURCES)
+vpath %.c  $(SOURCES)
 
-DEPENDS	:=	$(OFILES:.o=.d)
+OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(wildcard $(SOURCES)/*.cpp)))
+OBJECTS += $(patsubst %.c,$(BUILD)/%.o,$(notdir $(wildcard $(SOURCES)/*.c)))
 
-#---------------------------------------------------------------------------------
-# main targets
-#---------------------------------------------------------------------------------
-$(OUTPUT).nro: $(OUTPUT).elf
+DEPS := $(OBJECTS:.o=.d)
 
-$(OUTPUT).elf: $(OFILES)
+$(BUILD)/%.o: %.cpp
+	@echo "  CXX   $<"
+	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
 
-#---------------------------------------------------------------------------------
-# you need a rule like this for each extension you use as binary data
-#---------------------------------------------------------------------------------
-%.bin.o	%_bin.h :	%.bin
-#---------------------------------------------------------------------------------
-	@echo $(notdir $<)
-	@$(bin2o)
+$(BUILD)/%.o: %.c
+	@echo "  CC    $<"
+	@$(CC) -MMD -MP -c $< -o $@ $(CFLAGS)
 
--include $(DEPENDS)
+$(BUILD)/$(TARGET).elf: $(OBJECTS)
+	@echo "  LD    $@"
+	@$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBS)
 
-#---------------------------------------------------------------------------------
-endif
-#---------------------------------------------------------------------------------
+$(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
+	@echo "  NRO   $@"
+	@$(ELF2NRO) $< $(BUILD)/$(TARGET).nro
+
+all: $(BUILD)/$(TARGET).nro
+
+-include $(DEPS)
