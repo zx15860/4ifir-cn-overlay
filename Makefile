@@ -9,14 +9,12 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 TARGET		:=	4ifir-cn-overlay
 BUILD		:=	build
-SOURCES		:=	source
-INCLUDES	:=	include
 
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
 CFLAGS	:=	-g -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)
-CFLAGS	+=	$(INCLUDE) -D__SWITCH__
+CFLAGS	+=	-Iinclude -D__SWITCH__
 
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++20
 
@@ -32,34 +30,29 @@ export PKG_CONFIG_PATH := $(PORTLIBS)/lib/pkgconfig
 
 LIBDIRS	:=	$(PORTLIBS) $(DEVKITPRO)/libnx $(DEVKITPRO)/libtesla
 
-#---------------------------------------------------------------------------------
-export DEPSDIR	:=	$(CURDIR)/$(BUILD)
-
 CFLAGS		+=	$(foreach dir,$(LIBDIRS),-I$(dir)/include)
 CXXFLAGS	+=	$(foreach dir,$(LIBDIRS),-I$(dir)/include)
-export CPPFLAGS	+=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir))
-
 export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
 export APP_TITLE	:=	4IFIR-CN
 
 #---------------------------------------------------------------------------------
-# 源文件列表（显式指定，不用 wildcard）
-OBJECTS := $(BUILD)/main.o
+# 自动扫描：根目录 + source/ 下的所有 .cpp（排除 libtesla_src）
+SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp)
+OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(SRCS)))
 
 DEPS := $(OBJECTS:.o=.d)
 
-.PHONY: all clean info
+.PHONY: all clean
 
 all: $(BUILD)/$(TARGET).nro
 
-info:
-	@echo "SOURCES dir contents:"
-	@ls -la $(SOURCES)/
-	@echo "OBJECTS = $(OBJECTS)"
-	@echo "LIBPATHS = $(LIBPATHS)"
+$(BUILD)/%.o: %.cpp
+	@mkdir -p $(BUILD)
+	@echo "  CXX   $<"
+	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
 
-$(BUILD)/main.o: $(SOURCES)/main.cpp
+$(BUILD)/%.o: source/%.cpp
 	@mkdir -p $(BUILD)
 	@echo "  CXX   $<"
 	@$(CXX) -MMD -MP -c $< -o $@ $(CXXFLAGS)
@@ -75,7 +68,6 @@ $(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
 	@$(ELF2NRO) $< $@
 
 clean:
-	@echo clean ...
 	@rm -fr $(BUILD)
 
 -include $(DEPS)
