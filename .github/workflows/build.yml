@@ -35,12 +35,23 @@ jobs:
         cp libtesla_src/include/stb_truetype.h /opt/devkitpro/libtesla/include/ 2>/dev/null || true
         find /opt/devkitpro/libtesla/include -type f
 
+    - name: 探测 libtesla 字体 API
+      run: |
+        echo "===== tesla.hpp 中所有 namespace ====="
+        grep -n "^namespace\|^} *namespace" /opt/devkitpro/libtesla/include/tesla/tesla.hpp
+        echo ""
+        echo "===== 字体相关声明 ====="
+        grep -n -i "font\|ttf\|otf\|typeface\|glyph\|loadFrom\|setFont" \
+          /opt/devkitpro/libtesla/include/tesla/tesla.hpp
+        echo ""
+        echo "===== Overlay 类定义 ====="
+        grep -n -A 25 "class Overlay" /opt/devkitpro/libtesla/include/tesla/tesla.hpp | head -60
+
     - name: 下载中文字体
       run: |
         curl -L --retry 3 -o /tmp/NotoSansSC-Regular.otf \
           "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf"
         ls -lh /tmp/NotoSansSC-Regular.otf
-        file /tmp/NotoSansSC-Regular.otf || true
 
     - name: 字体转为 C 数组
       run: |
@@ -49,7 +60,6 @@ jobs:
         print('字体大小: %d 字节' % len(data))
         with open('font_data.hpp', 'w') as f:
             f.write('// 自动生成，请勿手动编辑\n')
-            f.write('// 字体: Noto Sans SC Regular\n')
             f.write('#pragma once\n\n')
             f.write('unsigned char font_ttf[] = {\n')
             for i in range(0, len(data), 16):
@@ -60,8 +70,6 @@ jobs:
         print('font_data.hpp 生成完毕')
         PYEOF
         ls -lh font_data.hpp
-        head -5 font_data.hpp
-        tail -3 font_data.hpp
 
     - name: 构建
       run: make -j$(nproc)
@@ -69,9 +77,7 @@ jobs:
     - name: 重命名 nro 为 ovl
       run: |
         cd build
-        for f in *.nro; do
-          mv "$f" "${f%.nro}.ovl"
-        done
+        for f in *.nro; do mv "$f" "${f%.nro}.ovl"; done
         ls -lh
 
     - name: 上传
