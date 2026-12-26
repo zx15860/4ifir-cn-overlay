@@ -111,7 +111,8 @@ static void ApplyToService() {
 // ---------------- UI ----------------
 class MainScreen : public tsl::Gui {
 public:
-    MainScreen() : tsl::Gui() {
+    virtual tsl::elm::Element* createUI() override {
+        return nullptr;
     }
 };
 
