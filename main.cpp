@@ -22,10 +22,13 @@
 #include <tesla/tesla.hpp>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 #include <map>
+
+#include "font_data.hpp"
 
 // ---------------- 配置项定义（键 → 中文标签） ----------------
 struct Setting {
@@ -112,7 +115,38 @@ static void ApplyToService() {
 class MainScreen : public tsl::Gui {
 public:
     virtual tsl::elm::Element* createUI() override {
-        return nullptr;
+        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "主菜单");
+        auto list  = new tsl::elm::List();
+
+        for (const auto& s : kSettings) {
+            auto* item = new tsl::elm::ListItem(s.label);
+
+            // 显示当前值
+            std::string val = g_values.count(s.key) ? g_values[s.key] : "0";
+            item->setValue(val);
+
+            // 点击：按 A 键 +step，循环回 min
+            item->setClickListener([&s](u64 keys) -> bool {
+                if (keys & HidNpadButton_A) {
+                    int cur = 0;
+                    if (g_values.count(s.key))
+                        cur = std::atoi(g_values[s.key].c_str());
+                    cur += s.step;
+                    if (cur > s.max) cur = s.min;
+                    g_values[s.key] = std::to_string(cur);
+                    SaveIni();
+                    ApplyToService();
+                    tsl::changeTo<MainScreen>();   // 重建 UI 刷新显示
+                    return true;
+                }
+                return false;
+            });
+
+            list->addItem(item);
+        }
+
+        frame->setContent(list);
+        return frame;
     }
 };
 
@@ -125,6 +159,10 @@ public:
 
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
+
+    // 加载中文字体（必须在 tsl::loop 之前）
+    tsl::gfx::Font::loadFromMemory(font_ttf, font_ttf_len);
+
     LoadIni();
     return tsl::loop<MyOverlay>(argc, argv);
 }
