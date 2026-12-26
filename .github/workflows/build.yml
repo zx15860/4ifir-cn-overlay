@@ -72,7 +72,7 @@ jobs:
             https://github.com/werwolv/libtesla.git /tmp/libtesla
 
           echo "=== libtesla 目录结构 ==="
-        find /tmp/libtesla -type f -name "*.cpp" -o -name "*.hpp" | head -40
+        find /tmp/libtesla -name "*.cpp" | head -40
         
         # 复制头文件
         sudo mkdir -p /opt/devkitpro/libtesla/include/tesla
