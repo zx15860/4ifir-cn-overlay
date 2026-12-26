@@ -23,7 +23,7 @@ static const char* CONFIG_PATH = "sdmc:/config/4ifir-cn.ini";
 
 // ==================== 工具函数 ====================
 
-// 无异常整数解析（因为编译开启了 -fno-exceptions）
+// 无异常整数解析（编译开启了 -fno-exceptions）
 static bool ParseInt(const std::string &s, int &out) {
     int val = 0;
     bool ok = false;
@@ -79,24 +79,24 @@ static void LoadIni() {
         auto eq = line.find('=');
         if (eq == std::string::npos) continue;
 
-        std::string key = line.substr(0, eq);
+        std::string key  = line.substr(0, eq);
         std::string vstr = line.substr(eq + 1);
 
         int val = 0;
         if (!ParseInt(vstr, val)) continue;
 
         if (section == "charge") {
-            if (key == "current")      g_config.chargeCurrent = val;
-            else if (key == "limit")   g_config.chargeLimit   = val;
-            else if (key == "mode")    g_config.chargeMode    = val;
+            if (key == "current")        g_config.chargeCurrent = val;
+            else if (key == "limit")     g_config.chargeLimit   = val;
+            else if (key == "mode")      g_config.chargeMode    = val;
         } else if (section == "display") {
-            if (key == "brightness")   g_config.brightnessCurve = val;
-            else if (key == "colortemp") g_config.colorTemp   = val;
-            else if (key == "eyecare") g_config.eyeCare = (val != 0);
+            if (key == "brightness")     g_config.brightnessCurve = val;
+            else if (key == "colortemp") g_config.colorTemp     = val;
+            else if (key == "eyecare")   g_config.eyeCare = (val != 0);
         } else if (section == "performance") {
-            if (key == "mode")         g_config.perfMode    = val;
-            else if (key == "templimit") g_config.tempLimit = val;
-            else if (key == "fan")     g_config.fanCurve    = val;
+            if (key == "mode")           g_config.perfMode    = val;
+            else if (key == "templimit") g_config.tempLimit   = val;
+            else if (key == "fan")       g_config.fanCurve    = val;
         }
     }
 }
@@ -140,10 +140,10 @@ public:
         });
         list->addItem(m_itemLimit);
 
-        // 充电模式
+        // 充电模式（注意：barMode 是局部变量，必须显式捕获）
         auto *barMode = new tsl::elm::TrackBar("充电模式");
         barMode->setProgress(g_config.chargeMode);
-        barMode->setClickListener([this](u64 keys) -> bool {
+        barMode->setClickListener([this, barMode](u64 keys) -> bool {
             if (keys & HidNpadButton_A) {
                 g_config.chargeMode = CycleValue(g_config.chargeMode, 0, 3, 1);
                 barMode->setProgress(g_config.chargeMode);
@@ -240,10 +240,10 @@ public:
         });
         list->addItem(m_itemTemp);
 
-        // 风扇曲线
+        // 风扇曲线（注意：fanBar 是局部变量，必须显式捕获）
         auto *fanBar = new tsl::elm::TrackBar("风扇曲线");
         fanBar->setProgress(g_config.fanCurve);
-        fanBar->setClickListener([this](u64 keys) -> bool {
+        fanBar->setClickListener([this, fanBar](u64 keys) -> bool {
             if (keys & HidNpadButton_A) {
                 g_config.fanCurve = CycleValue(g_config.fanCurve, 0, 4, 1);
                 fanBar->setProgress(g_config.fanCurve);
