@@ -69,7 +69,7 @@ $(BUILD)/%.o: %.c
 $(BUILD)/$(TARGET).elf: $(OBJECTS)
 	@mkdir -p $(BUILD)
 	@echo "  LD    $@"
-	@$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBS)
+	@$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBPATHS) $(LIBS)
 
 $(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
 	@echo "  NRO   $@"
