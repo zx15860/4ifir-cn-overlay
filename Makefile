@@ -16,7 +16,8 @@ ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS	:=	-g -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)
 CFLAGS	+=	-Iinclude -D__SWITCH__
 
-CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++20
+# 注意：libtesla 需要 RTTI，不能加 -fno-rtti
+CXXFLAGS	:= $(CFLAGS) -fno-exceptions -std=gnu++20
 
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
@@ -37,7 +38,6 @@ export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 export APP_TITLE	:=	4IFIR-CN
 
 #---------------------------------------------------------------------------------
-# 自动扫描：根目录 + source/ 下的所有 .cpp（排除 libtesla_src）
 SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp)
 OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(SRCS)))
 
@@ -60,7 +60,6 @@ $(BUILD)/%.o: source/%.cpp
 $(BUILD)/$(TARGET).elf: $(OBJECTS)
 	@mkdir -p $(BUILD)
 	@echo "  LD    $@"
-	@echo "  objs: $(OBJECTS)"
 	@$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBPATHS) $(LIBS)
 
 $(BUILD)/$(TARGET).nro: $(BUILD)/$(TARGET).elf
