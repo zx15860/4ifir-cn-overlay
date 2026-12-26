@@ -1,7 +1,7 @@
-#4ifir-cn-overlay Makefile
-#需要 devkitPro + devkitA64 + libtesla
+# 4ifir-cn-overlay Makefile
+# 需要 devkitPro + devkitA64 + libtesla(header-only)
 
-# 路径设置
+# 路径设置（先赋值，再 export）
 ifeq ($(strip $(DEVKITPRO)),)
 DEVKITPRO := /opt/devkitpro
 endif
@@ -9,59 +9,64 @@ ifeq ($(strip $(DEVKITARM)),)
 DEVKITARM := $(DEVKITPRO)/devkitA64
 endif
 
-export LIBNX     := $(DEVKITPRO)/libnx
-export LIBTESLA  := $(DEVKITPRO)/libtesla
+LIBNX    := $(DEVKITPRO)/libnx
+LIBTESLA := $(DEVKITPRO)/libtesla
+PORTLIBS := $(DEVKITPRO)/portlibs/switch
 
-# 工具链
-export ARCH := aarch64
-export CC   := $(DEVKITARM)/bin/$(ARCH)-elf-gcc
-export CXX  := $(DEVKITARM)/bin/$(ARCH)-elf-g++
-export AR   := $(DEVKITARM)/bin/$(ARCH)-elf-ar
-export STRIP:= $(DEVKITARM)/bin/$(ARCH)-elf-strip
+# 工具链（用完整路径）
+CC    := $(DEVKITARM)/bin/aarch64-elf-gcc
+CXX   := $(DEVKITARM)/bin/aarch64-elf-g++
+AR    := $(DEVKITARM)/bin/aarch64-elf-ar
+STRIP := $(DEVKITARM)/bin/aarch64-elf-strip
+
+export DEVKITPRO DEVKITARM LIBNX LIBTESLA PORTLIBS
+export CC CXX AR STRIP
 
 # 编译选项
-export INCLUDE := -I$(LIBNX)/include -I$(LIBTESLA)/include
-export CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
-                  -mtp=soft -fPIE -O2 -Wall \
-                  -D__SWITCH__ $(INCLUDE)
-export CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=c++17
-export LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
-                   -mtp=soft -fPIE -specs=$(DEVKITPRO)/libnx/switch.specs \
-                   -L$(LIBNX)/lib -L$(LIBTESLA)/lib
+INCLUDE := -I$(LIBNX)/include -I$(LIBTESLA)/include -I$(PORTLIBS)/include
+CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
+           -mtp=soft -fPIE -O2 -Wall \
+           -D__SWITCH__ $(INCLUDE)
+CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=c++17
+LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
+            -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
+            -L$(LIBNX)/lib -L$(PORTLIBS)/lib
 
-# 链接库（顺序很重要）
-export LIBS := -ltesla -lnx -lfreetype -lpng -lz -lm -lstdc++ -lpthread
+# 链接库（libtesla 是 header-only，不链接 -ltesla）
+LIBS := -lnx -lfreetype -lpng -lz -lm -lstdc++ -lpthread
+
+export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
 
 # 构建配置
-目标 := 4ifir-cn-overlay
-构建 := build
-来源 := $(wildcard main/*.cpp)
-对象 := $(patsubst %.cpp,$(构建)/%.o,$(来源))
+TARGET := 4ifir-cn-overlay
+BUILD  := build
+SRCS   := $(wildcard main/*.cpp)
+OBJS   := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
-.PHONY: all clean
+.PHONY: all clean info
 
-all: $(构建)/$(目标).ovl
+all: $(BUILD)/$(TARGET).ovl
 
-$(构建)/%.o: %.cpp
+$(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(构建)/$(目标).nro: $(对象)
-	@mkdir -p $(构建)
+$(BUILD)/$(TARGET).nro: $(OBJS)
+	@mkdir -p $(BUILD)
 	$(CXX) $(LDFLAGS) $^ $(LIBS) -o $@
 
-# nro -> ovl（overlay 需要重定位段处理）
-$(构建)/$(目标).ovl: $(构建)/$(目标).nro
+$(BUILD)/$(TARGET).ovl: $(BUILD)/$(TARGET).nro
 	@cp $< $@
 
 clean:
-	@rm -rf $(构建)
+	@rm -rf $(BUILD)
 
-# 调试：打印环境
 info:
-	@echo "DEVKITPRO  = $(DEVKITPRO)"
-	@echo "DEVKITARM  = $(DEVKITARM)"
-	@echo "LIBNX      = $(LIBNX)"
-	@echo "LIBTESLA   = $(LIBTESLA)"
-	@echo "CXX        = $(CXX)"
-	@echo "来源文件   = $(来源)"
+	@echo "DEVKITPRO = $(DEVKITPRO)"
+	@echo "DEVKITARM = $(DEVKITARM)"
+	@echo "CXX       = $(CXX)"
+	@echo "LIBNX     = $(LIBNX)"
+	@echo "LIBTESLA  = $(LIBTESLA)"
+	@echo "SRCS      = $(SRCS)"
+	@echo "--- 检查编译器是否存在 ---"
+	@ls -la $(DEVKITARM)/bin/ | head -20
