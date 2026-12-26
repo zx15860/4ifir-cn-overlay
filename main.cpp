@@ -144,9 +144,9 @@ public:
 
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
-    tsl::Overlay::Init();
+    tsl::init();
     LoadIni();
     auto screen = std::make_shared<MainScreen>();
-    tsl::Overlay::loop();
+    tsl::loop();
     return 0;
 }
