@@ -35,21 +35,6 @@ jobs:
         cp libtesla_src/include/stb_truetype.h /opt/devkitpro/libtesla/include/ 2>/dev/null || true
         find /opt/devkitpro/libtesla/include -type f
 
-    - name: 诊断 libtesla
-      run: |
-        echo "===== tesla.hpp 行数 ====="
-        wc -l libtesla_src/include/tesla.hpp
-        echo "===== 宏开关 ====="
-        grep -n "IMPL\|IMPLEMENTATION\|HEADER_ONLY" libtesla_src/include/tesla.hpp | head -40
-        echo "===== cfg 命名空间 ====="
-        grep -n "namespace cfg" libtesla_src/include/tesla.hpp
-        echo "===== LayerPosX 相关 ====="
-        grep -n "LayerPosX" libtesla_src/include/tesla.hpp
-        echo "===== example/Makefile ====="
-        cat libtesla_src/example/Makefile
-        echo "===== example/main.cpp 前 40 行 ====="
-        head -40 libtesla_src/example/source/main.cpp
-
     - name: 构建
       run: make -j$(nproc)
 
