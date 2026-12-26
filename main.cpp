@@ -17,36 +17,28 @@ struct Setting {
     int min, max, step;
 };
 
-// 枚举型选项的可选值
 struct EnumSetting {
     const char* key;
     const char* label;
     std::vector<const char*> options;
 };
 
-// --- 数值型设置 ---
 static const std::vector<Setting> kSettings = {
-    // 充电与电源
-    {"charging_current",      "充电电流限制 (mA)",   500, 3000, 100},
-    {"battery_capacity_scale","电池容量缩放 (%)",     50,  100,   5},
-    {"home_led_brightness",   "HOME LED 亮度",         0,    8,   1},
-    // 频率调节器
-    {"alt_brightness",        "ALT 亮度",              0,  100,   1},
-    // 显示
-    {"glossiness",            "光泽度",                0,  100,   5},
-    {"transparency",          "透明度",                0,  100,   5},
-    // 系统
+    {"charging_current",       "充电电流限制 (mA)", 500, 3000, 100},
+    {"battery_capacity_scale", "电池容量缩放 (%)",    50,  100,   5},
+    {"home_led_brightness",    "HOME LED 亮度",        0,    8,   1},
+    {"alt_brightness",         "ALT 亮度",             0,  100,   1},
+    {"glossiness",             "光泽度",               0,  100,   5},
+    {"transparency",           "透明度",               0,  100,   5},
 };
 
-// --- 开关型设置 ---
 static const std::vector<Setting> kToggles = {
-    {"battery_capacity_auto",  "电池容量自动",        0, 1, 1},
-    {"governor_experimental",  "频率调节器（实验性）", 0, 1, 1},
-    {"governor_vrr_smooth",    "VRR 平滑过渡",        0, 1, 1},
-    {"prism_enabled",          "启用 PRISM",          0, 1, 1},
+    {"battery_capacity_auto", "电池容量自动",         0, 1, 1},
+    {"governor_experimental", "频率调节器（实验性）", 0, 1, 1},
+    {"governor_vrr_smooth",   "VRR 平滑过渡",         0, 1, 1},
+    {"prism_enabled",         "启用 PRISM",           0, 1, 1},
 };
 
-// --- 枚举型设置 ---
 static const std::vector<EnumSetting> kEnums = {
     {"prism_mode", "PRISM 模式", {
         "关闭", "彩虹", "呼吸", "流光", "静态", "随机", "自定义"
@@ -88,7 +80,6 @@ static void LoadIni() {
         std::string k(line);
         std::string v(eq + 1);
         while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back();
-        // 去除 key 前后空白
         while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
         g_values[k] = v;
     }
@@ -105,40 +96,28 @@ static void SaveIni() {
 }
 
 static void ApplyToService() {
-    // TODO: 逆向确认后接入 IPC
+    // TODO: IPC 逆向确认后接入
     // auto sess = smGetService("4ifir");
     // sendRequest(sess, IPC_SET_CONFIG_VALUES, &g_values, ...);
 }
 
 // ------------------------- UI -------------------------
 
-// 通用：创建一行滑块
-static tsl::elm::List* buildList() {
-    auto list = new tsl::elm::List();
-    return list;
-}
-
-// 数值滑块页
+// 数值调节页
 class NumericScreen : public tsl::Gui {
 public:
     virtual tsl::elm::Element* createUI() override {
         auto list = new tsl::elm::List();
 
         list->addItem(new tsl::elm::CategoryHeader("充电与电源"));
-        for (auto& s : kSettings) {
-            if (std::string(s.key) == "alt_brightness" ||
-                std::string(s.key) == "glossiness" ||
-                std::string(s.key) == "transparency") continue;
-            addSlider(list, s);
-        }
+        addTrackBar(list, kSettings[0]);
+        addTrackBar(list, kSettings[1]);
+        addTrackBar(list, kSettings[2]);
 
         list->addItem(new tsl::elm::CategoryHeader("显示"));
-        for (auto& s : kSettings) {
-            if (std::string(s.key) == "charging_current" ||
-                std::string(s.key) == "battery_capacity_scale" ||
-                std::string(s.key) == "home_led_brightness") continue;
-            addSlider(list, s);
-        }
+        addTrackBar(list, kSettings[3]);
+        addTrackBar(list, kSettings[4]);
+        addTrackBar(list, kSettings[5]);
 
         auto root = new tsl::elm::OverlayFrame("4IFIR 设置", "v1.0 · 数值调节");
         root->setContent(list);
@@ -146,16 +125,16 @@ public:
     }
 
 private:
-    void addSlider(tsl::elm::List* list, const Setting& s) {
+    void addTrackBar(tsl::elm::List* list, const Setting& s) {
         int val = std::stoi(getVal(s.key, "0"));
-        auto* slider = new tsl::elm::Slider(s.label);
-        slider->setStep(s.step);
-        slider->setValue(val);
-        slider->setChangeListener([&s](int newVal) {
+        auto* bar = new tsl::elm::TrackBar(s.label);
+        bar->setStep(s.step);
+        bar->setValue(val);
+        bar->setChangeListener([this, s](int newVal) {
             setVal(s.key, std::to_string(newVal));
             SaveIni();
         });
-        list->addItem(slider);
+        list->addItem(bar);
     }
 };
 
@@ -169,7 +148,7 @@ public:
         for (auto& t : kToggles) {
             bool on = getVal(t.key, "0") != "0";
             auto* toggle = new tsl::elm::ToggleListItem(t.label, on);
-            toggle->setStateChangedListener([&t](bool checked) {
+            toggle->setStateChangedListener([this, t](bool checked) {
                 setVal(t.key, checked ? "1" : "0");
                 SaveIni();
             });
@@ -189,17 +168,17 @@ public:
         auto list = new tsl::elm::List();
 
         list->addItem(new tsl::elm::CategoryHeader("模式选择"));
-        for (auto& e : kEnums) {
+        for (size_t i = 0; i < kEnums.size(); i++) {
+            const auto& e = kEnums[i];
             int cur = std::stoi(getVal(e.key, "0"));
-            cur = std::min(cur, (int)e.options.size() - 1);
+            if (cur < 0 || cur >= (int)e.options.size()) cur = 0;
 
-            auto* item = new tsl::elm::CustomListItem();
-            // 用 SimpleMenu 的子项方式实现循环切换
             auto* entry = new tsl::elm::ListItem(e.label, e.options[cur]);
-            entry->setClickListener([&e, cur](u64 keys) mutable {
-                if (keys & tsl::INPUT_KEY_CLICK) {
-                    int next = (cur + 1) % (int)e.options.size();
-                    setVal(e.key, std::to_string(next));
+            entry->setClickListener([this, i, cur](u64 keys) -> bool {
+                if (keys & tsl::INPUT_BUTTON_A) {
+                    const auto& en = kEnums[i];
+                    int next = (cur + 1) % (int)en.options.size();
+                    setVal(en.key, std::to_string(next));
                     SaveIni();
                     tsl::changeTo<EnumScreen>();
                     return true;
@@ -224,8 +203,8 @@ public:
         list->addItem(new tsl::elm::CategoryHeader("设置分类"));
 
         auto* m1 = new tsl::elm::ListItem("数值调节");
-        m1->setClickListener([](u64 keys) {
-            if (keys & tsl::INPUT_KEY_CLICK) {
+        m1->setClickListener([](u64 keys) -> bool {
+            if (keys & tsl::INPUT_BUTTON_A) {
                 tsl::changeTo<NumericScreen>();
                 return true;
             }
@@ -234,8 +213,8 @@ public:
         list->addItem(m1);
 
         auto* m2 = new tsl::elm::ListItem("功能开关");
-        m2->setClickListener([](u64 keys) {
-            if (keys & tsl::INPUT_KEY_CLICK) {
+        m2->setClickListener([](u64 keys) -> bool {
+            if (keys & tsl::INPUT_BUTTON_A) {
                 tsl::changeTo<ToggleScreen>();
                 return true;
             }
@@ -244,8 +223,8 @@ public:
         list->addItem(m2);
 
         auto* m3 = new tsl::elm::ListItem("模式选择");
-        m3->setClickListener([](u64 keys) {
-            if (keys & tsl::INPUT_KEY_CLICK) {
+        m3->setClickListener([](u64 keys) -> bool {
+            if (keys & tsl::INPUT_BUTTON_A) {
                 tsl::changeTo<EnumScreen>();
                 return true;
             }
@@ -256,8 +235,8 @@ public:
         list->addItem(new tsl::elm::CategoryHeader("操作"));
 
         auto* save = new tsl::elm::ListItem("保存并应用");
-        save->setClickListener([](u64 keys) {
-            if (keys & tsl::INPUT_KEY_CLICK) {
+        save->setClickListener([](u64 keys) -> bool {
+            if (keys & tsl::INPUT_BUTTON_A) {
                 SaveIni();
                 ApplyToService();
                 tsl::changeTo<MainScreen>();
@@ -268,8 +247,8 @@ public:
         list->addItem(save);
 
         auto* reset = new tsl::elm::ListItem("恢复默认值");
-        reset->setClickListener([](u64 keys) {
-            if (keys & tsl::INPUT_KEY_CLICK) {
+        reset->setClickListener([](u64 keys) -> bool {
+            if (keys & tsl::INPUT_BUTTON_A) {
                 g_values.clear();
                 SaveIni();
                 tsl::changeTo<MainScreen>();
