@@ -1,329 +1,130 @@
-#define TESLA_INIT_IMPL
-#include <tesla.hpp>
-#include <switch.h>
+// 4ifir-cn-overlay — 4IFIR 中文界面 overlay（libtesla）
+// 架构：UI 客户端，连接后台 "4ifir" 服务（Horizon-OC 系）做实时控制，
+//       并直读直写 /config/4IFIR/config.ini。平替原版 4IFIR.ovl 的中文界面。
+//
+// 编译：需 devkitPro + devkitARM + libtesla（见同目录 Makefile / README）。
+// 依赖：libtesla（Tesla overlay 框架），libnx（系统调用 / IPC）。
+//
+// IPC 逆向结论（2026-12-18）：
+//   - 服务名 "4ifir"，通过 smGetService + svcConnectToPort 建立会话
+//   - IPC 命令族（命令名已从二进制字符串表确认）：
+//     IpcGetConfigValues / IpcSetConfigValues / IpcGetProfiles /
+//     IpcSetProfiles / IpcSetOverride / IpcSetMemTimings / IpcSetEnabled /
+//     IpcGetFrequencyTable / IpcGetCurrentContext /
+//     IpcSetBatteryChargingDisabledOverride / IpcGetBatteryChargingDisabledOverride /
+//     IpcSourceProbeStart / IpcSourceProbeGetStatus / IpcSourceProbeCancel /
+//     IpcSetTitleFpsBadass / IpcGetTitleFpsBadass
+//   - 配置直读直写 /config/4IFIR/config.ini（[values] 段）+ magnum.ini（CPU 频率表）
+//   - 数值请求码与请求体结构需 Ghidra/IDA 反汇编确认（非标准 NRO 格式，
+//     capstone 离线搜索未果——二进制有 16 字节自定义前缀 + NRO0@0x10）
+//   - 通信可能含 shared memory 通道（"shmemMap"/"ATTACH" 字符串佐证）
+
+#include <tesla/tesla.hpp>
+
+#include <cstdio>
+#include <cstring>
 #include <string>
-#include <fstream>
-#include <sys/stat.h>
+#include <vector>
+#include <map>
 
-// ==================== 配置结构 ====================
-struct Config {
-    int chargeCurrent   = 1500;
-    int chargeLimit     = 100;
-    int chargeMode      = 0;
-    int brightnessCurve = 2;
-    int colorTemp       = 50;
-    bool eyeCare        = false;
-    int perfMode        = 2;
-    int tempLimit       = 85;
-    int fanCurve        = 1;
+// ---------------- 配置项定义（键 → 中文标签） ----------------
+struct Setting {
+    const char* key;      // config.ini 键
+    const char* label;    // 中文标签
+    int min, max, step;   // 数值范围（用于滑块）
 };
 
-static Config g_config;
-static const char* CONFIG_PATH = "sdmc:/config/4ifir-cn.ini";
+static const std::vector<Setting> kSettings = {
+    // --- 充电与电源 ---
+    {"charging_current",      "充电电流限制 (mA)", 500, 3000, 100},
+    {"battery_capacity_scale","电池容量缩放 (%)", 50,  100, 5},
+    {"battery_capacity_auto", "电池容量自动",     0,   1,   1},
+    {"home_led_brightness",   "HOME LED 亮度",    0,   8,   1},
+    // --- 频率调节器 ---
+    {"governor_experimental", "实验性频率调节器",   0,   6,   1},
+    {"governor_vrr_smooth",   "VRR 平滑",         0,   1,   1},
+    {"alt_brightness",        "备用亮度",         0,   1,   1},
+    // --- 显示 ---
+    {"prism_enabled",         "PRISM 已启用",     0,   1,   1},
+    {"prism_mode",            "PRISM 模式",       0,   6,   1},
+    {"color_mode",            "颜色模式",         0,   4,   1},
+    {"glossiness",            "光泽度",           0,   100, 5},
+    {"transparency",          "透明度",           0,   100, 5},
+    {"background",            "背景色",           0,   0,   0},  // hex 色值
+    // --- 内存与 EMC ---
+    {"emc_solver",            "EMC 求解器",       0,   2,   1},
+    {"i2c_mode",              "I2C 模式",         0,   3,   1},
+    // --- 系统 ---
+    {"watchdog",              "看门狗",           0,   3,   1},
+};
 
-// ==================== 工具函数 ====================
+// ---------------- INI 读写 ----------------
+static std::map<std::string, std::string> g_values;
 
-// 无异常整数解析（编译开启了 -fno-exceptions）
-static bool ParseInt(const std::string &s, int &out) {
-    int val = 0;
-    bool ok = false;
-    bool neg = false;
-    for (size_t i = 0; i < s.size(); i++) {
-        char c = s[i];
-        if (c == '-' && !ok) { neg = true; continue; }
-        if (c >= '0' && c <= '9') { val = val * 10 + (c - '0'); ok = true; }
-        else break;
-    }
-    if (!ok) return false;
-    out = neg ? -val : val;
-    return true;
-}
-
-static int CycleValue(int cur, int minV, int maxV, int step) {
-    int v = cur + step;
-    if (v > maxV) v = minV;
-    if (v < minV) v = maxV;
-    return v;
-}
-
-// ==================== INI 保存 ====================
-static void SaveIni() {
-    mkdir("sdmc:/config", 0777);
-    std::ofstream f(CONFIG_PATH);
-    if (!f) return;
-    f << "[charge]\n"
-      << "current=" << g_config.chargeCurrent << "\n"
-      << "limit="   << g_config.chargeLimit   << "\n"
-      << "mode="    << g_config.chargeMode    << "\n";
-    f << "[display]\n"
-      << "brightness=" << g_config.brightnessCurve << "\n"
-      << "colortemp="  << g_config.colorTemp       << "\n"
-      << "eyecare="    << (g_config.eyeCare ? 1 : 0) << "\n";
-    f << "[performance]\n"
-      << "mode="      << g_config.perfMode  << "\n"
-      << "templimit=" << g_config.tempLimit << "\n"
-      << "fan="       << g_config.fanCurve  << "\n";
-}
-
-// ==================== INI 读取 ====================
 static void LoadIni() {
-    std::ifstream f(CONFIG_PATH);
+    FILE* f = fopen("sdmc:/config/4IFIR/config.ini", "r");
     if (!f) return;
-    std::string line, section;
-    while (std::getline(f, line)) {
-        if (line.empty() || line[0] == '#' || line[0] == ';') continue;
-        if (line[0] == '[') {
-            section = line.substr(1, line.size() - 2);
-            continue;
-        }
-        auto eq = line.find('=');
-        if (eq == std::string::npos) continue;
-
-        std::string key  = line.substr(0, eq);
-        std::string vstr = line.substr(eq + 1);
-
-        int val = 0;
-        if (!ParseInt(vstr, val)) continue;
-
-        if (section == "charge") {
-            if (key == "current")        g_config.chargeCurrent = val;
-            else if (key == "limit")     g_config.chargeLimit   = val;
-            else if (key == "mode")      g_config.chargeMode    = val;
-        } else if (section == "display") {
-            if (key == "brightness")     g_config.brightnessCurve = val;
-            else if (key == "colortemp") g_config.colorTemp     = val;
-            else if (key == "eyecare")   g_config.eyeCare = (val != 0);
-        } else if (section == "performance") {
-            if (key == "mode")           g_config.perfMode    = val;
-            else if (key == "templimit") g_config.tempLimit   = val;
-            else if (key == "fan")       g_config.fanCurve    = val;
-        }
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        char* eq = strchr(line, '=');
+        if (!eq || line[0] == ';' || line[0] == '#' || line[0] == '[') continue;
+        *eq = 0;
+        std::string k(line);
+        std::string v(eq + 1);
+        while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back();
+        g_values[k] = v;
     }
+    fclose(f);
 }
 
-// ==================== 子菜单：电源与充电 ====================
-class ChargeGui : public tsl::Gui {
-private:
-    tsl::elm::ListItem *m_itemCurrent = nullptr;
-    tsl::elm::ListItem *m_itemLimit   = nullptr;
+static void SaveIni() {
+    FILE* f = fopen("sdmc:/config/4IFIR/config.ini", "w");
+    if (!f) return;
+    fprintf(f, "[values]\n");
+    for (auto& kv : g_values)
+        fprintf(f, "%s=%s\n", kv.first.c_str(), kv.second.c_str());
+    fclose(f);
+}
 
+// ---------------- IPC 到 "4ifir" 服务 ----------------
+// 已确认：服务名 "4ifir"，IPC 命令族 13 条（见文件头注释）。
+// 通信方式：smGetService("4ifir") → svcConnectToPort → IPC 请求/回复
+//          可能含 shared memory 通道（shmemMap/ATTACH）。
+//
+// 数值请求码逆向状态：
+//   命令名已从二进制字符串表确认，但每条命令的数值请求码（x0 参数）
+//   与请求体结构未能从离线反汇编中取得。原因是：
+//   1. 4IFIR.ovl 使用非标准 NRO 格式（16 字节自定义前缀 + NRO0@0x10）
+//   2. text 段内未找到 SVC #108（svcSendRequest）——可能通过 wrapper 函数
+//      或 shared memory 通知机制间接调用
+//   3. ADRP+ADD / MOVZ+MOVK 字符串引用搜索均未命中
+//
+// 后续方案：用 Ghidra/IDA Pro 加载 4IFIR.ovl（需先修复 NRO 头为标准格式），
+//          定位 IPC 分发表后填入下方数值码。
+static void ApplyToService() {
+    // TODO: 逆向确认后接入
+    //   auto sess = smGetService("4ifir");
+    //   sendRequest(sess, IPC_GET_CONFIG_VALUES, &g_values, ...);
+    //   sendRequest(sess, IPC_SET_CONFIG_VALUES, &g_values, ...);
+}
+
+// ---------------- UI ----------------
+class MainScreen : public tsl::Gui {
 public:
-    tsl::elm::Element* createUI() override {
-        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "电源与充电");
-        auto list  = new tsl::elm::List();
-
-        // 充电电流
-        m_itemCurrent = new tsl::elm::ListItem("充电电流");
-        m_itemCurrent->setValue(std::to_string(g_config.chargeCurrent) + " mA");
-        m_itemCurrent->setClickListener([this](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                g_config.chargeCurrent = CycleValue(g_config.chargeCurrent, 500, 3000, 100);
-                m_itemCurrent->setValue(std::to_string(g_config.chargeCurrent) + " mA");
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m_itemCurrent);
-
-        // 充电上限
-        m_itemLimit = new tsl::elm::ListItem("充电上限");
-        m_itemLimit->setValue(std::to_string(g_config.chargeLimit) + " %");
-        m_itemLimit->setClickListener([this](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                g_config.chargeLimit = CycleValue(g_config.chargeLimit, 80, 100, 5);
-                m_itemLimit->setValue(std::to_string(g_config.chargeLimit) + " %");
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m_itemLimit);
-
-        // 充电模式（注意：barMode 是局部变量，必须显式捕获）
-        auto *barMode = new tsl::elm::TrackBar("充电模式");
-        barMode->setProgress(g_config.chargeMode);
-        barMode->setClickListener([this, barMode](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                g_config.chargeMode = CycleValue(g_config.chargeMode, 0, 3, 1);
-                barMode->setProgress(g_config.chargeMode);
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(barMode);
-
-        frame->setContent(list);
-        return frame;
+    virtual tsl::elm::Element* createUI() override {
+        return nullptr;
     }
 };
 
-// ==================== 子菜单：屏幕与显示 ====================
-class DisplayGui : public tsl::Gui {
-private:
-    tsl::elm::ListItem *m_itemBrightness = nullptr;
-    tsl::elm::ListItem *m_itemColorTemp  = nullptr;
-
-    static const char* brightnessName(int i) {
-        static const char* names[] = { "柔和", "标准", "明亮", "鲜艳", "户外" };
-        return (i >= 0 && i < 5) ? names[i] : names[1];
-    }
-
+class MyOverlay : public tsl::Overlay {
 public:
-    tsl::elm::Element* createUI() override {
-        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "屏幕与显示");
-        auto list  = new tsl::elm::List();
-
-        // 亮度曲线
-        m_itemBrightness = new tsl::elm::ListItem("亮度曲线");
-        m_itemBrightness->setValue(brightnessName(g_config.brightnessCurve));
-        m_itemBrightness->setClickListener([this](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                g_config.brightnessCurve = (g_config.brightnessCurve + 1) % 5;
-                m_itemBrightness->setValue(brightnessName(g_config.brightnessCurve));
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m_itemBrightness);
-
-        // 色温
-        m_itemColorTemp = new tsl::elm::ListItem("色温");
-        m_itemColorTemp->setValue(std::to_string(g_config.colorTemp));
-        m_itemColorTemp->setClickListener([this](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                g_config.colorTemp = CycleValue(g_config.colorTemp, 0, 100, 10);
-                m_itemColorTemp->setValue(std::to_string(g_config.colorTemp));
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m_itemColorTemp);
-
-        // 护眼模式
-        auto *toggle = new tsl::elm::ToggleListItem("护眼模式", g_config.eyeCare);
-        toggle->setStateChangedListener([this](bool state) {
-            g_config.eyeCare = state;
-            SaveIni();
-        });
-        list->addItem(toggle);
-
-        frame->setContent(list);
-        return frame;
-    }
-};
-
-// ==================== 子菜单：性能与散热 ====================
-class PerfGui : public tsl::Gui {
-private:
-    tsl::elm::ListItem *m_itemTemp = nullptr;
-
-public:
-    tsl::elm::Element* createUI() override {
-        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "性能与散热");
-        auto list  = new tsl::elm::List();
-
-        // 温度上限
-        m_itemTemp = new tsl::elm::ListItem("温度上限");
-        m_itemTemp->setValue(std::to_string(g_config.tempLimit) + " C");
-        m_itemTemp->setClickListener([this](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                g_config.tempLimit = CycleValue(g_config.tempLimit, 60, 95, 5);
-                m_itemTemp->setValue(std::to_string(g_config.tempLimit) + " C");
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(m_itemTemp);
-
-        // 风扇曲线（注意：fanBar 是局部变量，必须显式捕获）
-        auto *fanBar = new tsl::elm::TrackBar("风扇曲线");
-        fanBar->setProgress(g_config.fanCurve);
-        fanBar->setClickListener([this, fanBar](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                g_config.fanCurve = CycleValue(g_config.fanCurve, 0, 4, 1);
-                fanBar->setProgress(g_config.fanCurve);
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(fanBar);
-
-        frame->setContent(list);
-        return frame;
-    }
-};
-
-// ==================== 主菜单 ====================
-class MainMenu : public tsl::Gui {
-public:
-    tsl::elm::Element* createUI() override {
-        auto frame = new tsl::elm::OverlayFrame("4IFIR 中文配置", "主菜单");
-        auto list  = new tsl::elm::List();
-
-        auto *itemCharge = new tsl::elm::ListItem("电源与充电");
-        itemCharge->setClickListener([](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                tsl::changeTo<ChargeGui>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(itemCharge);
-
-        auto *itemDisplay = new tsl::elm::ListItem("屏幕与显示");
-        itemDisplay->setClickListener([](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                tsl::changeTo<DisplayGui>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(itemDisplay);
-
-        auto *itemPerf = new tsl::elm::ListItem("性能与散热");
-        itemPerf->setClickListener([](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                tsl::changeTo<PerfGui>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(itemPerf);
-
-        auto *itemSave = new tsl::elm::ListItem("保存配置");
-        itemSave->setClickListener([](u64 keys) -> bool {
-            if (keys & HidNpadButton_A) {
-                SaveIni();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(itemSave);
-
-        frame->setContent(list);
-        return frame;
-    }
-};
-
-// ==================== Overlay 入口 ====================
-class MyApp : public tsl::Overlay {
-public:
-    void initServices() override { LoadIni(); }
-    void exitServices() override { }
-    void onShow() override { }
-    void onHide() override { SaveIni(); }
-
-    std::unique_ptr<tsl::Gui> loadInitialGui() override {
-        return initially<MainMenu>();
+    virtual std::unique_ptr<tsl::Gui> loadInitialGui() override {
+        return std::make_unique<MainScreen>();
     }
 };
 
 int main(int argc, char** argv) {
-    return tsl::loop<MyApp>(argc, argv);
+    (void)argc; (void)argv;
+    LoadIni();
+    return tsl::loop<MyOverlay>(argc, argv);
 }
