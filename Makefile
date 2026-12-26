@@ -26,14 +26,15 @@ TESLA_SRC := libtesla_src
 INCLUDE := -I$(LIBNX)/include \
            -I$(LIBTESLA)/include \
            -I$(TESLA_SRC)/include \
-           -I$(TESLA_SRC)/libtesla/include \
            -I$(PORTLIBS)/include
 
 CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
            -mtp=soft -fPIE -O2 -Wall \
            -D__SWITCH__ $(INCLUDE)
 
+# TESLA_IMPL 只在编译 main.cpp 时定义，生成 libtesla 的全部实现
 CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
+            -DTESLA_IMPL \
             -DSTB_TRUETYPE_IMPLEMENTATION \
             -DSTB_IMAGE_IMPLEMENTATION \
             -DSTB_IMAGE_WRITE_IMPLEMENTATION
@@ -49,14 +50,8 @@ export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
 TARGET := 4ifir-cn-overlay
 BUILD  := build
 
-# 项目自身源码
-MY_SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
-
-# libtesla 实现源码（排除 example 和 .git）
-TESLA_SRCS := $(shell find $(TESLA_SRC) -name '*.cpp' -not -path '*/.git/*' \
-               -not -path '*/example/*' -not -path '*/examples/*' 2>/dev/null)
-
-SRCS := $(MY_SRCS) $(TESLA_SRCS)
+# libtesla 是 header-only，只编译项目自身的 cpp
+SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
 OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
 .PHONY: all clean info
@@ -77,7 +72,7 @@ clean:
 info:
 	@echo "DEVKITPRO = $(DEVKITPRO)"
 	@echo "CXX       = $(CXX)"
-	@echo "--- 项目源码 ---"
-	@echo $(MY_SRCS)
-	@echo "--- libtesla 源码 ---"
-	@echo $(TESLA_SRCS)
+	@echo "--- 源码 ---"
+	@echo $(SRCS)
+	@echo "--- CXXFLAGS ---"
+	@echo $(CXXFLAGS)
