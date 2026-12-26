@@ -26,7 +26,6 @@ jobs:
 
           sudo mkdir -p /usr/share/keyrings
 
-          # 使用浏览器 UA 并重试，避免 wget 退出码 8 (403/5xx)
           for i in 1 2 3 4 5; do
             if sudo wget --timeout=30 --tries=3 \
               -U "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36" \
@@ -44,22 +43,13 @@ jobs:
           sudo apt-get install -y devkitpro-pacman
 
           sudo dkp-pacman -Sy --noconfirm
-          sudo dkp-pacman -S --noconfirm --needed switch-dev switch-tools switch-pkg-config
+          sudo dkp-pacman -S --noconfirm --needed switch-dev switch-tools switch-pkg-config libtesla
 
       - name: 构建
         shell: bash
         run: |
           set -e
-          if [ -f Makefile ] || [ -f makefile ]; then
-            make -j"$(nproc)"
-          elif [ -f build.sh ]; then
-            chmod +x build.sh
-            ./build.sh
-          else
-            echo "未找到构建文件"
-            ls -la
-            exit 1
-          fi
+          make -j"$(nproc)"
 
       - name: 上传工件
         uses: actions/upload-artifact@v4
@@ -67,11 +57,6 @@ jobs:
           name: 4ifir-cn-overlay-build
           path: |
             *.ovl
-            *.kip
-            *.nro
-            *.elf
             *.zip
-            dist/
-            out/
             build/
           if-no-files-found: warn
