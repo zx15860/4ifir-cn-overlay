@@ -1,68 +1,99 @@
+#---------------------------------------------------------------------------------
+.SUFFIXES:
+#---------------------------------------------------------------------------------
+
 ifeq ($(strip $(DEVKITPRO)),)
-DEVKITPRO := /opt/devkitpro
-endif
-ifeq ($(strip $(DEVKITARM)),)
-DEVKITARM := $(DEVKITPRO)/devkitA64
+$(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
 endif
 
-LIBNX    := $(DEVKITPRO)/libnx
-LIBTESLA := $(DEVKITPRO)/libtesla
-PORTLIBS := $(DEVKITPRO)/portlibs/switch
+include $(DEVKITPRO)/libnx/switch_rules
 
-PREFIX := aarch64-none-elf
+#---------------------------------------------------------------------------------
+# TARGET is the name of the output
+#---------------------------------------------------------------------------------
+TARGET		:=	4ifir-cn-overlay
+BUILD		:=	build
+SOURCES		:=	source
+INCLUDES	:=	include
 
-CC    := $(DEVKITARM)/bin/$(PREFIX)-gcc
-CXX   := $(DEVKITARM)/bin/$(PREFIX)-g++
-AR    := $(DEVKITARM)/bin/$(PREFIX)-ar
-STRIP := $(DEVKITARM)/bin/$(PREFIX)-strip
+#---------------------------------------------------------------------------------
+# options for code generation
+#---------------------------------------------------------------------------------
+ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-export DEVKITPRO DEVKITARM LIBNX LIBTESLA PORTLIBS
-export CC CXX AR STRIP
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
+			$(ARCH) $(DEFINES)
 
-INCLUDE := -I$(LIBNX)/include \
-           -I$(LIBTESLA)/include \
-           -I$(PORTLIBS)/include
+CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 
-CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
-           -mtp=soft -fPIE -O2 -Wall \
-           -D__SWITCH__ $(INCLUDE)
+CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++20
 
-CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
-            -DTESLA_INIT_IMPL
+ASFLAGS	:=	-g $(ARCH)
+LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
-            -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
-            -L$(LIBNX)/lib -L$(PORTLIBS)/lib
+LIBS	:=	-lnx
 
-LIBS := -lnx -lfreetype -lpng -lz -lm -lstdc++ -lpthread
+#---------------------------------------------------------------------------------
+# list of directories containing libraries
+#---------------------------------------------------------------------------------
+export LIBNX_REQUIRED_VERSION	:=	>=4.6.0
 
-export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
+export PORTLIBS	:=	$(DEVKITPRO)/portlibs/switch
+export PATH	:=	$(DEVKITPRO)/tools/bin:$(PORTLIBS)/bin:$(PATH)
 
-TARGET := 4ifir-cn-overlay
-BUILD  := build
+export PKG_CONFIG_PATH := $(PORTLIBS)/lib/pkgconfig
 
-SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
-OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
+LIBDIRS	:= $(PORTLIBS) $(LIBNX) $(DEVKITPRO)/libtesla
 
-.PHONY: all clean info
+#---------------------------------------------------------------------------------
+# no real need to edit anything past this point
+#---------------------------------------------------------------------------------
+export DEPSDIR	:=	$(CURDIR)/$(BUILD)
 
-all: $(BUILD)/$(TARGET).ovl
+CFLAGS		+=	$(foreach dir,$(LIBDIRS),-I$(dir)/include)
+CXXFLAGS	+=	$(foreach dir,$(LIBDIRS),-I$(dir)/include)
+export CPPFLAGS	+=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir))
 
-$(BUILD)/%.o: %.cpp
-	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
-$(BUILD)/$(TARGET).nro: $(OBJS)
-	@mkdir -p $(BUILD)
-	$(CXX) $(LDFLAGS) $^ $(LIBS) -o $@
+export APP_TITLE	:=	4IFIR-CN
 
-$(BUILD)/$(TARGET).ovl: $(BUILD)/$(TARGET).nro
-	@cp $< $@
+.PHONY: $(BUILD) clean all
 
+#---------------------------------------------------------------------------------
+all: $(BUILD)
+
+$(BUILD):
+	@[ -d $@ ] || mkdir -p $@
+	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+
+#---------------------------------------------------------------------------------
 clean:
-	@rm -rf $(BUILD)
+	@echo clean ...
+	@rm -fr $(BUILD)
 
-info:
-	@echo "CXX      = $(CXX)"
-	@echo "SRCS     = $(SRCS)"
-	@echo "CXXFLAGS = $(CXXFLAGS)"
+#---------------------------------------------------------------------------------
+else
+
+DEPENDS	:=	$(OFILES:.o=.d)
+
+#---------------------------------------------------------------------------------
+# main targets
+#---------------------------------------------------------------------------------
+$(OUTPUT).nro: $(OUTPUT).elf
+
+$(OUTPUT).elf: $(OFILES)
+
+#---------------------------------------------------------------------------------
+# you need a rule like this for each extension you use as binary data
+#---------------------------------------------------------------------------------
+%.bin.o	%_bin.h :	%.bin
+#---------------------------------------------------------------------------------
+	@echo $(notdir $<)
+	@$(bin2o)
+
+-include $(DEPENDS)
+
+#---------------------------------------------------------------------------------
+endif
+#---------------------------------------------------------------------------------
