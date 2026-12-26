@@ -63,32 +63,21 @@ jobs:
           echo "PORTLIBS=/opt/devkitpro/portlibs" >> "$GITHUB_ENV"
           echo "PATH=$PATH:/opt/devkitpro/tools/bin:/opt/devkitpro/devkitA64/bin" >> "$GITHUB_ENV"
 
-      - name: 安装 libtesla（header-only）
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          git clone --recursive --depth=1 \
-            https://github.com/werwolv/libtesla.git /tmp/libtesla
-
-          echo "=== libtesla 目录结构 ==="
-        find /tmp/libtesla -name "*.cpp" | head -40
-        
-        # 复制头文件
+    - name: 安装 libtesla
+      shell: bash
+      run: |
+        set -euo pipefail
+        git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
         sudo mkdir -p /opt/devkitpro/libtesla/include/tesla
         sudo cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
-        
-        # 复制源文件到项目目录
         mkdir -p libtesla_src
-        cp -r /tmp/libtesla/libtesla/source/* libtesla_src/ 2>/dev/null || true
-        ls -la libtesla_src/
+        cp /tmp/libtesla/libtesla/source/*.cpp libtesla_src/ || true
         printf '#define STB_TRUETYPE_IMPLEMENTATION\n#include <stb_truetype.h>\n' > libtesla_src/stb_impl.cpp
-        echo "=== 安装结果 ==="
-        ls -la /opt/devkitpro/libtesla/include/
+        ls -la libtesla_src/
 
-      - name: 环境检查
-        shell: bash
-        run: make info
+    - name: 环境检查
+      shell: bash
+      run: make info
 
       - name: 查看 libtesla API
         run: grep -n "namespace\|class Overlay\|setInitialScreen\|int loop" /opt/devkitpro/libtesla/include/tesla/tesla.hpp > /tmp/api.txt; cat /tmp/api.txt; cat main.cpp
