@@ -1,40 +1,26 @@
-#---------------------------------------------------------------------------------
-# Switch 开发环境
-#---------------------------------------------------------------------------------
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "Please set DEVKITPRO in your environment.")
 endif
 
 include $(DEVKITPRO)/libnx/switch_rules
 
-#---------------------------------------------------------------------------------
-# 目标配置
-#---------------------------------------------------------------------------------
 TARGET      := 4ifir-cn.ovl
 BUILD       := build
-
-# libtesla 源码目录（按实际路径调整）
 TESLA_DIR   := libtesla_src
 
-# 你的业务源文件（只写你自己的，不要包含 libtesla 的 example）
 APP_SOURCES := main.cpp
 
-# libtesla 核心源文件
-TESLA_SOURCES := \
-	$(TESLA_DIR)/lib/libtesla/gui/ui.cpp \
-	$(TESLA_DIR)/lib/libtesla/gui/animation.cpp \
-	$(TESLA_DIR)/lib/libtesla/gui/elements.cpp \
-	$(TESLA_DIR)/lib/libtesla/gui/renderer.cpp \
-	$(TESLA_DIR)/lib/libtesla/gui/graphics.cpp \
-	$(TESLA_DIR)/lib/libtesla/helpers.cpp
+# 用 wildcard 自动收集，避免手写路径写错
+TESLA_SOURCES := $(wildcard $(TESLA_DIR)/lib/libtesla/*.cpp) \
+                 $(wildcard $(TESLA_DIR)/lib/libtesla/gui/*.cpp) \
+                 $(wildcard $(TESLA_DIR)/lib/libtesla/gui/elements/*.cpp) \
+                 $(wildcard $(TESLA_DIR)/lib/libtesla/helpers/*.cpp)
 
-#---------------------------------------------------------------------------------
-# 编译选项
-#---------------------------------------------------------------------------------
 ARCH        := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
+# 关键：不能加 -fno-rtti，libtesla 内部用了 dynamic_cast
 CXXFLAGS    := $(ARCH) -O2 -Wall -Wno-unused-variable -Wno-unused-function \
-               -fno-exceptions -fno-rtti -std=c++20
+               -Wno-unused-but-set-variable -fno-exceptions -std=c++20
 CFLAGS      := $(ARCH) -O2 -Wall -fno-exceptions -std=gnu17
 
 INCLUDES    := -I. \
@@ -45,19 +31,17 @@ INCLUDES    := -I. \
                -I$(LIBNX)/include
 
 LDFLAGS     := $(ARCH) -specs=$(DEVKITPRO)/libnx/switch.specs -g
-
-# 注意：libtesla 是源码集成，不链接 -ltesla
 LIBS        := -lnx -lfreetype -lpng -lbz2 -lz -lm
 
-#---------------------------------------------------------------------------------
-# 构建规则
-#---------------------------------------------------------------------------------
 ALL_SOURCES := $(APP_SOURCES) $(TESLA_SOURCES)
 OBJS        := $(patsubst %.cpp,$(BUILD)/%.o,$(ALL_SOURCES))
 
-.PHONY: all clean
+.PHONY: all clean sources
 
 all: $(TARGET)
+
+sources:
+	@echo "$(ALL_SOURCES)"
 
 $(TARGET): $(OBJS)
 	@echo "LINK $@"
@@ -76,4 +60,3 @@ $(BUILD)/%.o: %.c
 
 clean:
 	@rm -rf $(BUILD) $(TARGET)
-	@echo "clean done"
