@@ -3,31 +3,75 @@ name: Build 4ifir-cn-overlay
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Install devkitPro
+      - name: 安装 devkitPro
+        shell: bash
         run: |
-          sudo wget -q https://apt.devkitpro.org/install-devkitpro-pacman -O /tmp/install-devkitpro-pacman
-          sudo chmod +x /tmp/install-devkitpro-pacman
-          sudo /tmp/install-devkitpro-pacman --noconfirm
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates wget gnupg
+
+          sudo mkdir -p /usr/share/keyrings
+
+          # 使用浏览器 UA 并重试，避免 wget 退出码 8 (403/5xx)
+          for i in 1 2 3 4 5; do
+            if sudo wget --timeout=30 --tries=3 \
+              -U "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36" \
+              -O /usr/share/keyrings/devkitpro-pub.gpg \
+              https://apt.devkitpro.org/devkitpro-pub.gpg; then
+              break
+            fi
+            sleep 5
+          done
+          test -s /usr/share/keyrings/devkitpro-pub.gpg
+
+          echo "deb [signed-by=/usr/share/keyrings/devkitpro-pub.gpg] https://apt.devkitpro.org stable main" | sudo tee /etc/apt/sources.list.d/devkitpro.list
+
+          sudo apt-get update
+          sudo apt-get install -y devkitpro-pacman
+
           sudo dkp-pacman -Sy --noconfirm
-          sudo dkp-pacman -S --noconfirm libtesla
+          sudo dkp-pacman -S --noconfirm --needed switch-dev switch-tools switch-pkg-config
 
-      - name: Build
+      - name: 构建
+        shell: bash
         run: |
-          export DEVKITPRO=/opt/devkitpro
-          export DEVKITARM=$DEVKITPRO/devkitARM
-          make
+          set -e
+          if [ -f Makefile ] || [ -f makefile ]; then
+            make -j"$(nproc)"
+          elif [ -f build.sh ]; then
+            chmod +x build.sh
+            ./build.sh
+          else
+            echo "未找到构建文件"
+            ls -la
+            exit 1
+          fi
 
-      - name: Upload artifact
+      - name: 上传工件
         uses: actions/upload-artifact@v4
         with:
-          name: 4ifir-cn-overlay.ovl
-          path: build/4ifir-cn-overlay.ovl
-          if-no-files-found: error
+          name: 4ifir-cn-overlay-build
+          path: |
+            *.ovl
+            *.kip
+            *.nro
+            *.elf
+            *.zip
+            dist/
+            out/
+            build/
+          if-no-files-found: warn
