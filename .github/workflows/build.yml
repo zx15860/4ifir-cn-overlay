@@ -8,24 +8,42 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
 
     steps:
     - uses: actions/checkout@v4
       with:
         submodules: recursive
 
-    - name: Setup devkitPro
-      uses: devkitPro/setup-devkitpro@v1
-
-    - name: 安装 Switch 库
+    - name: 修复工具链路径
       run: |
-        sudo dkp-pacman -S --noconfirm switch-sdl2 switch-sdl2_image switch-sdl2_ttf switch-freetype switch-libjpeg-turbo switch-libpng switch-zlib
+        echo "===== 查找编译器 ====="
+        find / -name "aarch64-none-elf-g++" 2>/dev/null
+        echo "===== 查找 pacman ====="
+        find / -name "*pacman*" -type f 2>/dev/null | head -20
+        echo "===== devkitpro 目录 ====="
+        ls -la /opt/devkitpro/ 2>/dev/null
+        echo "===== 建立软链接 ====="
+        REAL=$(find / -name "aarch64-none-elf-g++" -type f 2>/dev/null | head -1)
+        if [ -n "$REAL" ]; then
+          BINDIR=$(dirname "$REAL")
+          mkdir -p /opt/devkitpro/devkitARM/bin
+          for f in "$BINDIR"/*; do
+            ln -sf "$f" /opt/devkitpro/devkitARM/bin/ 2>/dev/null || true
+          done
+          echo "已链接 $BINDIR 下所有文件"
+        else
+          echo "未找到编译器"
+        fi
+        echo "===== 验证 ====="
+        /opt/devkitpro/devkitARM/bin/aarch64-none-elf-g++ --version || echo "仍然失败"
 
     - name: 安装 libtesla
       run: |
         git clone --recursive --depth=1 https://github.com/werwolv/libtesla.git /tmp/libtesla
         mkdir -p /opt/devkitpro/libtesla/include/tesla
         cp -r /tmp/libtesla/include/* /opt/devkitpro/libtesla/include/tesla/
+        echo "===== cpp 文件 ====="
         find /tmp/libtesla -name "*.cpp" -not -path "*/.git/*"
 
     - name: 构建
