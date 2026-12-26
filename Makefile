@@ -12,7 +12,7 @@ LIBNX    := $(DEVKITPRO)/libnx
 LIBTESLA := $(DEVKITPRO)/libtesla
 PORTLIBS := $(DEVKITPRO)/portlibs/switch
 
-# 工具链：devkitA64 的标准前缀是 aarch64-none-elf
+# 工具链
 PREFIX := aarch64-none-elf
 
 CC    := $(DEVKITARM)/bin/$(PREFIX)-gcc
@@ -23,12 +23,25 @@ STRIP := $(DEVKITARM)/bin/$(PREFIX)-strip
 export DEVKITPRO DEVKITARM LIBNX LIBTESLA PORTLIBS
 export CC CXX AR STRIP
 
+# libtesla 源码目录
+TESLA_SRC := libtesla_src
+
 # 编译选项
-INCLUDE := -I$(LIBNX)/include -I$(LIBTESLA)/include -I$(PORTLIBS)/include
+INCLUDE := -I$(LIBNX)/include \
+           -I$(LIBTESLA)/include \
+           -I$(TESLA_SRC)/include \
+           -I$(TESLA_SRC)/libtesla/include \
+           -I$(PORTLIBS)/include
+
 CFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
            -mtp=soft -fPIE -O2 -Wall \
            -D__SWITCH__ $(INCLUDE)
-CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20
+
+CXXFLAGS := $(CFLAGS) -fno-exceptions -std=c++20 \
+            -DSTB_TRUETYPE_IMPLEMENTATION \
+            -DSTB_IMAGE_IMPLEMENTATION \
+            -DSTB_IMAGE_WRITE_IMPLEMENTATION
+
 LDFLAGS  := -march=armv8-a+crc+crypto -mtune=cortex-a57 \
             -mtp=soft -fPIE -specs=$(LIBNX)/switch.specs \
             -L$(LIBNX)/lib -L$(PORTLIBS)/lib
@@ -37,11 +50,19 @@ LIBS := -lnx -lfreetype -lpng -lz -lm -lstdc++ -lpthread
 
 export INCLUDE CFLAGS CXXFLAGS LDFLAGS LIBS
 
-# 构建配置：源码在根目录的 main.cpp（不在 main/ 子目录）
+# 构建配置
 TARGET := 4ifir-cn-overlay
 BUILD  := build
-SRCS  := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp) $(wildcard libtesla_src/*.cpp)
-OBJS   := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
+
+# 项目自身源码
+MY_SRCS := $(wildcard *.cpp) $(wildcard source/*.cpp) $(wildcard main/*.cpp)
+
+# libtesla 源码：递归查找，排除 .git 和示例
+TESLA_SRCS := $(shell find $(TESLA_SRC) -name '*.cpp' -not -path '*/.git/*' \
+               -not -path '*/example/*' -not -path '*/examples/*' 2>/dev/null)
+
+SRCS := $(MY_SRCS) $(TESLA_SRCS)
+OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
 
 .PHONY: all clean info
 
@@ -61,11 +82,8 @@ clean:
 info:
 	@echo "DEVKITPRO = $(DEVKITPRO)"
 	@echo "DEVKITARM = $(DEVKITARM)"
-	@echo "PREFIX    = $(PREFIX)"
 	@echo "CXX       = $(CXX)"
-	@echo "SRCS      = $(SRCS)"
-	@echo "OBJS      = $(OBJS)"
-	@echo "--- bin 目录 ---"
-	@ls $(DEVKITARM)/bin/ | grep -E "g\+\+|gcc" | head
-	@echo "--- 根目录 cpp ---"
-	@ls *.cpp 2>/dev/null || echo "根目录无 cpp"
+	@echo "--- 项目源码 ---"
+	@echo $(MY_SRCS)
+	@echo "--- libtesla 源码 ---"
+	@echo $(TESLA_SRCS)
