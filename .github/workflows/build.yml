@@ -89,7 +89,7 @@ jobs:
         run: make info
 
       - name: 查看 libtesla API
-           run: grep -n "namespace\|class Overlay\|setInitialScreen\|int loop" /opt/devkitpro/libtesla/include/tesla/tesla.hpp > /tmp/api.txt; cat /tmp/api.txt; cat main.cpp
+        run: grep -n "namespace\|class Overlay\|setInitialScreen\|int loop" /opt/devkitpro/libtesla/include/tesla/tesla.hpp > /tmp/api.txt; cat /tmp/api.txt; cat main.cpp
       - name: 构建
         shell: bash
         run: make -j"$(nproc)"
